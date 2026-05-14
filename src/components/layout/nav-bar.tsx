@@ -1,12 +1,22 @@
 "use client";
 
-import Link from "next/link";
-import { Zap, LogOut, User as UserIcon } from "lucide-react";
+import {Link, useRouter, usePathname} from "@/i18n/routing";
+import { Zap, LogOut, User as UserIcon, Globe } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
+import { useTranslations, useLocale } from "next-intl";
 
 export function NavBar() {
   const { user, logout } = useAuth();
+  const t = useTranslations("Common");
+  const locale = useLocale();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const toggleLocale = () => {
+    const nextLocale = locale === "en" ? "es" : "en";
+    router.replace(pathname, {locale: nextLocale});
+  };
 
   return (
     <nav className="flex w-full items-center justify-between py-2">
@@ -21,11 +31,21 @@ export function NavBar() {
       </Link>
 
       <div className="flex items-center gap-4">
+        <Button 
+          variant="ghost" 
+          size="sm" 
+          onClick={toggleLocale}
+          className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 hover:text-primary transition-colors"
+        >
+          <Globe className="size-3.5 mr-2" />
+          {locale === "en" ? "ES" : "EN"}
+        </Button>
+
         {user ? (
           <div className="flex items-center gap-6">
             <Link href="/dashboard" className="hidden sm:block">
               <Button variant="ghost" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary transition-colors">
-                Dashboard
+                {t("dashboard")}
               </Button>
             </Link>
             <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-surface-container-high rounded-xl border border-white/5">
@@ -39,19 +59,19 @@ export function NavBar() {
               className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 hover:text-primary hover:bg-transparent transition-colors group"
             >
               <LogOut className="size-4 mr-2 group-hover:-translate-x-1 transition-transform" />
-              Sign Out
+              {t("logout")}
             </Button>
           </div>
         ) : (
           <div className="flex items-center gap-4">
             <Link href="/auth/login">
               <Button variant="ghost" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary">
-                Login
+                {t("login")}
               </Button>
             </Link>
             <Link href="/auth/register">
               <Button className="h-10 px-6 bg-surface-container-high text-primary hover:bg-surface-container-highest font-bold rounded-xl border border-white/5 uppercase tracking-widest text-[10px]">
-                Create Node
+                {t("register")}
               </Button>
             </Link>
           </div>

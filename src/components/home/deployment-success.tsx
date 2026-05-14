@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
+import {Link} from "@/i18n/routing";
 import { toast } from "react-hot-toast";
 import { Copy, ExternalLink, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { useTranslations } from "next-intl";
 
 interface DeploymentSuccessProps {
   createdId: string;
@@ -12,6 +13,8 @@ interface DeploymentSuccessProps {
 }
 
 export function DeploymentSuccess({ createdId, onReset }: DeploymentSuccessProps) {
+  const t = useTranslations("Deployment");
+  
   const copyToClipboard = () => {
     const url = `${window.location.origin}/post/${createdId}`;
     navigator.clipboard.writeText(url);
@@ -24,9 +27,9 @@ export function DeploymentSuccess({ createdId, onReset }: DeploymentSuccessProps
         <div className="size-20 bg-gradient-to-tr from-primary to-primary-container rounded-3xl flex items-center justify-center mb-6 shadow-xl shadow-primary/20 rotate-6 animate-float">
           <CheckCircle2 className="size-10 text-on-primary" />
         </div>
-        <CardTitle className="text-3xl font-semibold tracking-tight text-foreground">Protocol Active</CardTitle>
+        <CardTitle className="text-3xl font-semibold tracking-tight text-foreground">{t("successTitle")}</CardTitle>
         <CardDescription className="text-muted-foreground mt-2 text-balance">
-          Your narrative has been encrypted and deployed to the global edge network.
+          {t("successSubtitle")}
         </CardDescription>
       </CardHeader>
       
@@ -40,7 +43,7 @@ export function DeploymentSuccess({ createdId, onReset }: DeploymentSuccessProps
             size="icon"
             onClick={copyToClipboard}
             className="size-9 bg-surface-container-high hover:bg-surface-container-highest rounded-xl transition-all text-primary active:scale-90"
-            title="Copy Public Uplink"
+            title={t("copyUrl")}
           >
             <Copy className="size-4" />
           </Button>
@@ -53,7 +56,7 @@ export function DeploymentSuccess({ createdId, onReset }: DeploymentSuccessProps
           className="w-full h-14 bg-gradient-to-b from-primary to-[#a03f30] text-on-primary hover:opacity-90 font-bold rounded-2xl transition-all duration-300 shadow-lg shadow-primary/10"
         >
           <Link href={`/post/${createdId}`}>
-            View Live Uplink <ExternalLink className="ml-2 size-5" />
+            {t("liveUrl")} <ExternalLink className="ml-2 size-5" />
           </Link>
         </Button>
         <Button 
@@ -61,7 +64,7 @@ export function DeploymentSuccess({ createdId, onReset }: DeploymentSuccessProps
           onClick={onReset}
           className="text-muted-foreground hover:text-primary transition-colors text-xs uppercase tracking-widest font-bold"
         >
-          Initialize New Protocol
+          {t("newDeployment")}
         </Button>
       </CardFooter>
     </Card>

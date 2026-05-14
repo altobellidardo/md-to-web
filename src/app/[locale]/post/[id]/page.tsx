@@ -4,11 +4,17 @@ import { Metadata } from "next";
 import { NavBar } from "@/components/layout/nav-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { PostViewer } from "@/components/post/post-viewer";
+import {setRequestLocale} from 'next-intl/server';
+import {routing} from '@/i18n/routing';
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({locale}));
+}
 
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ id: string, locale: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
   const post = await prisma.post.findUnique({
@@ -35,8 +41,14 @@ export async function generateMetadata({
   };
 }
 
-export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function PostPage({ 
+  params 
+}: { 
+  params: Promise<{ id: string, locale: string }> 
+}) {
+  const { id, locale } = await params;
+  setRequestLocale(locale);
+
   const post = await prisma.post.findUnique({
     where: { id },
   });

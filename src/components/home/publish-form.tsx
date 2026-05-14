@@ -11,6 +11,8 @@ import { EditorPreview } from "./editor-preview";
 import { useEditorAutosave } from "@/hooks/use-editor-autosave";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
+import { useTranslations } from "next-intl";
+
 interface PublishFormProps {
   content: string;
   setContent: (content: string) => void;
@@ -28,6 +30,7 @@ export function PublishForm({
   isZenMode,
   toggleZenMode
 }: PublishFormProps) {
+  const t = useTranslations("Home");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -122,14 +125,14 @@ export function PublishForm({
         <div className="relative flex flex-col min-h-[50vh] lg:min-h-0 h-full border-b lg:border-b-0 lg:border-r border-white/5">
           <div className="absolute -inset-1 bg-gradient-to-br from-primary/20 to-transparent opacity-25 group-focus-within:opacity-40 transition duration-1000 pointer-events-none"></div>
           <label htmlFor="markdown-editor" className="sr-only">
-            Initialize deployment narrative...
+            {t("editorPlaceholder")}
           </label>
           <Textarea
             id="markdown-editor"
             ref={textareaRef}
             onScroll={handleScroll}
             className="flex-1 p-5 sm:p-8 lg:p-10 bg-transparent text-foreground border-none focus-visible:ring-0 font-mono text-sm leading-relaxed placeholder:text-muted-foreground/30 italic resize-none custom-scrollbar"
-            placeholder="Initialize deployment narrative..."
+            placeholder={t("editorPlaceholder")}
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />
@@ -153,7 +156,7 @@ export function PublishForm({
                 <FileUp className="size-5" />
               </Button>
               <div className="text-[10px] font-bold text-muted-foreground/40 uppercase tracking-[0.4em] font-mono hidden sm:block">
-                {content.length} characters
+                {t("characters", { count: content.length })}
               </div>
           </div>
         </div>
@@ -173,7 +176,7 @@ export function PublishForm({
             isZenMode && "h-11 px-6 rounded-xl"
           )}
         >
-          {isPublishing ? "Publishing…" : "Initialize Deployment"}
+          {isPublishing ? t("publishing") : t("publishButton")}
           <Send className={cn("ml-3 size-4 stroke-[3px]", isZenMode && "ml-2 size-3.5")} />
         </Button>
       </div>
