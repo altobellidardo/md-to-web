@@ -21,14 +21,19 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AuthProvider({ 
+  children, 
+  initialUser = null 
+}: { 
+  children: React.ReactNode;
+  initialUser?: User | null;
+}) {
+  const [user, setUser] = useState<User | null>(initialUser);
+  const [loading, setLoading] = useState(initialUser === null);
   const router = useRouter();
 
   const refresh = async () => {
     try {
-      // Better Auth get-session endpoint
       const res = await fetch("/api/auth/get-session");
       if (res.ok) {
         const data = await res.json();
@@ -43,6 +48,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    // Only fetch if we don't have an initial user or if we need to sync
+    if (!initialUser) {
+      refresh();
+    } else {
+      setLoading(false);
+    }
+  }, [initialUser]);
+
   const logout = async () => {
     try {
       await fetch("/api/auth/sign-out", { method: "POST" });
@@ -54,10 +68,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       toast.error("Failed to sign out");
     }
   };
-
-  useEffect(() => {
-    refresh();
-  }, []);
 
   return (
     <AuthContext.Provider value={{ user, loading, refresh, logout }}>
