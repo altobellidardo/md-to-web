@@ -1,5 +1,6 @@
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import rehypeSanitize from "rehype-sanitize";
 import { Hexagon } from "lucide-react";
 import { ContentVerified } from "@/components/layout/site-footer";
 
@@ -35,6 +36,7 @@ export function PostViewer({ content }: PostViewerProps) {
       >
         <ReactMarkdown 
           remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeSanitize]}
           components={MarkdownComponents}
         >
           {content}

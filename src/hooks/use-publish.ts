@@ -21,9 +21,10 @@ export function usePublish() {
         console.error(error);
         return null;
       } else {
-        setCreatedId(data.id);
+        const res = data as { id: string };
+        setCreatedId(res.id);
         toast.success("Deployment successful");
-        return data.id;
+        return res.id;
       }
     } catch (error) {
       toast.error("Unexpected system error");

@@ -4,6 +4,9 @@ import prisma from "../../../lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+// Simple in-memory rate limit store
+const rateLimitMap = new Map<string, number[]>();
+
 const app = new Elysia()
   .use(swagger())
   .get("/api/status", () => ({ status: "operational", version: "0.1.0" }))
@@ -39,9 +42,31 @@ const app = new Elysia()
       }),
     }
   )
+  .derive(({ request }) => {
+    return {
+      ip: request.headers.get("x-forwarded-for") || "unknown",
+    };
+  })
   .post(
     "/api/posts",
-    async ({ body }) => {
+    async ({ body, ip, set }) => {
+      // Simple In-memory Rate Limiting
+      // In a real production edge environment, this would use Redis/Upstash
+      const now = Date.now();
+      const identifier = (body as any).clientId || ip;
+      const lastRequest = rateLimitMap.get(identifier) || [];
+      
+      // Filter requests from the last minute
+      const recentRequests = lastRequest.filter(time => now - time < 60000);
+      
+      if (recentRequests.length >= 5) {
+        set.status = 429;
+        return { error: "Too many requests. Please wait a minute." };
+      }
+
+      recentRequests.push(now);
+      rateLimitMap.set(identifier, recentRequests);
+
       const { content, clientId } = body as { content: string; clientId?: string };
       const post = await prisma.post.create({
         data: {

@@ -5,7 +5,7 @@ import pc from "picocolors";
 import { edenFetch } from "@elysiajs/eden";
 import type { App } from "../src/app/api/[[...slug]]/route";
 import { join } from "node:path";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 
 // --- Configuration & Constants ---
@@ -40,6 +40,7 @@ function getOrCreateConfig(): Config {
     if (currentConfig.apiUrl.endsWith("/api")) {
       currentConfig.apiUrl = currentConfig.apiUrl.replace(/\/api$/, "");
       writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
+      chmodSync(CONFIG_FILE, 0o600);
     }
   } else {
     currentConfig = {
@@ -47,6 +48,7 @@ function getOrCreateConfig(): Config {
       apiUrl: DEFAULT_API_URL,
     };
     writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
+    chmodSync(CONFIG_FILE, 0o600);
   }
 
   return currentConfig;
