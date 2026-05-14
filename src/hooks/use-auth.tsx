@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, use, useState, useEffect } from "react";
 import { fetchApi } from "@/lib/eden";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -30,7 +30,7 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<User | null>(initialUser);
   const [loading, setLoading] = useState(initialUser === null);
-  const router = useRouter();
+  const { push, refresh: routerRefresh } = useRouter();
 
   const refresh = async () => {
     try {
@@ -62,8 +62,8 @@ export function AuthProvider({
       await fetch("/api/auth/sign-out", { method: "POST" });
       setUser(null);
       toast.success("Signed out successfully");
-      router.push("/");
-      router.refresh();
+      push("/");
+      routerRefresh();
     } catch (err) {
       toast.error("Failed to sign out");
     }
@@ -77,7 +77,7 @@ export function AuthProvider({
 }
 
 export const useAuth = () => {
-  const context = useContext(AuthContext);
+  const context = use(AuthContext);
   if (context === undefined) {
     throw new Error("useAuth must be used within an AuthProvider");
   }

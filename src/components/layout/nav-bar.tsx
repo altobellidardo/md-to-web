@@ -1,6 +1,6 @@
 "use client";
 
-import {Link, useRouter, usePathname} from "@/i18n/routing";
+import {Link, useRouter} from "@/i18n/routing";
 import { Zap, LogOut, User as UserIcon, Globe } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -10,12 +10,12 @@ export function NavBar() {
   const { user, logout } = useAuth();
   const t = useTranslations("Common");
   const locale = useLocale();
-  const router = useRouter();
-  const pathname = usePathname();
+  const { replace } = useRouter();
 
   const toggleLocale = () => {
     const nextLocale = locale === "en" ? "es" : "en";
-    router.replace(pathname, {locale: nextLocale});
+    const pathname = window.location.pathname.replace(/^\/(en|es)/, "") || "/";
+    replace(pathname, {locale: nextLocale});
   };
 
   return (

@@ -6,8 +6,9 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 
 export async function deletePostAction(postId: string) {
+  const requestHeaders = await headers();
   const session = await auth.api.getSession({
-    headers: await headers(),
+    headers: requestHeaders,
   });
 
   if (!session) {

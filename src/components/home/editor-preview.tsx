@@ -35,7 +35,7 @@ export function EditorPreview({ content, ref }: EditorPreviewProps & { ref?: Rea
           </ReactMarkdown>
         ) : (
           <div className="flex flex-col items-center justify-center h-full min-h-[200px] text-muted-foreground/20 italic">
-            <p>Awaiting deployment narrative...</p>
+            <p>Awaiting deployment narrative…</p>
           </div>
         )}
       </div>

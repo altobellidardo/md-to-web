@@ -23,11 +23,12 @@ export default async function DashboardPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const t = await getTranslations("Dashboard");
   
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const requestHeaders = await headers();
+  const [t, session] = await Promise.all([
+    getTranslations("Dashboard"),
+    auth.api.getSession({ headers: requestHeaders })
+  ]);
 
   if (!session) {
     redirect("/auth/login");
