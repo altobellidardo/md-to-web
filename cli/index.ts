@@ -1,0 +1,211 @@
+#!/usr/bin/env bun
+import { Command } from "commander";
+import * as p from "@clack/prompts";
+import pc from "picocolors";
+import { edenFetch } from "@elysiajs/eden";
+import type { App } from "../src/app/api/[[...slug]]/route";
+import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+
+// --- Configuration & Constants ---
+const CONFIG_DIR = join(homedir(), ".config", "md-to-web");
+const CONFIG_FILE = join(CONFIG_DIR, "config.json");
+const DEFAULT_API_URL = "http://localhost:3000"; // Base URL without /api prefix
+
+// Design Palette (Approximating Terracotta/Clay from DESIGN.md using standard colors)
+const THEME = {
+  primary: (text: string) => pc.magenta(text),
+  secondary: (text: string) => pc.yellow(text),
+  dim: (text: string) => pc.dim(text),
+  error: (text: string) => pc.red(text),
+};
+
+interface Config {
+  clientId: string;
+  apiUrl: string;
+}
+
+function getOrCreateConfig(): Config {
+  if (!existsSync(CONFIG_DIR)) {
+    mkdirSync(CONFIG_DIR, { recursive: true });
+  }
+
+  let currentConfig: Config;
+  if (existsSync(CONFIG_FILE)) {
+    currentConfig = JSON.parse(readFileSync(CONFIG_FILE, "utf-8"));
+    
+    // AUTO-FIX: If the saved apiUrl ends with /api, it causes double /api/api calls.
+    // We strip it here to ensure compatibility with existing installations.
+    if (currentConfig.apiUrl.endsWith("/api")) {
+      currentConfig.apiUrl = currentConfig.apiUrl.replace(/\/api$/, "");
+      writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
+    }
+  } else {
+    currentConfig = {
+      clientId: crypto.randomUUID(),
+      apiUrl: DEFAULT_API_URL,
+    };
+    writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
+  }
+
+  return currentConfig;
+}
+
+const config = getOrCreateConfig();
+const fetch = edenFetch<App>(config.apiUrl);
+
+// --- CLI Logic ---
+const program = new Command();
+
+program
+  .name("md-to-web")
+  .description("Deploy markdown files directly to the web from your terminal.")
+  .version("0.1.0");
+
+program
+  .command("deploy")
+  .description("Deploy a markdown file")
+  .argument("<file>", "Path to the markdown file")
+  .action(async (file) => {
+    p.intro(THEME.primary(" Md to Web: Deployment "));
+
+    const s = p.spinner();
+    s.start(THEME.dim(`Reading ${file}...`));
+
+    try {
+      if (!existsSync(file)) {
+        s.stop(THEME.error("File not found"));
+        p.outro(THEME.error(`The file ${file} does not exist.`));
+        process.exit(1);
+      }
+
+      const content = readFileSync(file, "utf-8");
+      s.message(THEME.dim("Uploading to hyperspace..."));
+
+      const { data, error } = await fetch("/api/posts", {
+        method: "POST",
+        body: { content, clientId: config.clientId },
+      });
+
+      if (error) throw error;
+
+      s.stop(THEME.primary("Deployment successful!"));
+
+      const post = data as { id: string };
+      
+      if (!post || !post.id) {
+        throw new Error(`Invalid response structure: Missing post ID. Received: ${JSON.stringify(data)}`);
+      }
+
+      p.note(
+        `${THEME.dim("URL:")} ${pc.underline(pc.cyan(`http://localhost:3000/post/${post.id}`))}\n` +
+        `${THEME.dim("ID:")}  ${post.id}`,
+        "Live Now"
+      );
+
+      p.outro(THEME.secondary("Thanks for using Md to Web!"));
+    } catch (err: any) {
+      s.stop(THEME.error("Failed to deploy"));
+      p.log.error(err.message || "Unknown error occurred");
+      p.outro(THEME.error("Deployment aborted."));
+      process.exit(1);
+    }
+  });
+
+program
+  .command("list")
+  .description("List your deployments")
+  .action(async () => {
+    p.intro(THEME.primary(" Md to Web: Your Deployments "));
+    const s = p.spinner();
+    s.start(THEME.dim("Fetching deployments..."));
+
+    try {
+      const { data, error } = await fetch("/api/posts", {
+        method: "GET",
+        query: { clientId: config.clientId },
+      });
+
+      if (error) throw error;
+
+      s.stop(THEME.primary("Deployments retrieved"));
+
+      const posts = data as any[];
+      if (posts.length === 0) {
+        p.log.warn("You haven't deployed anything yet.");
+      } else {
+        const table = posts.map((post: any) => ({
+          id: post.id,
+          date: new Date(post.createdAt).toLocaleDateString(),
+          url: `http://localhost:3000/post/${post.id}`
+        }));
+        
+        console.table(table);
+      }
+
+      p.outro(THEME.secondary("Md to Web CLI"));
+    } catch (err: any) {
+      s.stop(THEME.error("Failed to list"));
+      p.log.error(err.message || "Unknown error occurred");
+      process.exit(1);
+    }
+  });
+
+program
+  .command("delete")
+  .description("Delete a deployment")
+  .argument("<id>", "The ID of the deployment to delete")
+  .action(async (id) => {
+    const confirmed = await p.confirm({
+      message: `Are you sure you want to delete post ${id}?`,
+    });
+
+    if (p.isCancel(confirmed) || !confirmed) {
+      p.outro("Deletion cancelled.");
+      process.exit(0);
+    }
+
+    const s = p.spinner();
+    s.start(THEME.dim("Deleting..."));
+
+    try {
+      const { error } = await fetch("/api/posts/:id", {
+        method: "DELETE",
+        params: { id },
+        query: { clientId: config.clientId },
+      });
+
+      if (error) throw error;
+
+      s.stop(THEME.primary("Post deleted successfully."));
+      p.outro(THEME.secondary("Cleanup complete."));
+    } catch (err: any) {
+      s.stop(THEME.error("Failed to delete"));
+      p.log.error(err.message || "Unknown error occurred");
+      process.exit(1);
+    }
+  });
+
+program
+  .command("status")
+  .description("Check server status")
+  .action(async () => {
+    const s = p.spinner();
+    s.start(THEME.dim("Pinging uplink..."));
+
+    try {
+      const { data, error } = await fetch("/api/status", { method: "GET" });
+      if (error) throw error;
+
+      s.stop(THEME.primary("Uplink Operational"));
+      const res = data as { version: string; status: string };
+      p.log.info(`${THEME.dim("Version:")} ${res.version}`);
+      p.log.info(`${THEME.dim("Status:")}  ${res.status}`);
+    } catch (err: any) {
+      s.stop(THEME.error("Uplink Offline"));
+      p.log.error("Could not reach the server.");
+    }
+  });
+
+program.parse();

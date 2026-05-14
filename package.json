@@ -2,6 +2,9 @@
   "name": "md-to-web",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "md-to-web": "./cli/index.ts"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,6 +13,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@clack/prompts": "^1.4.0",
     "@elysiajs/eden": "^1.4.9",
     "@elysiajs/swagger": "latest",
     "@libsql/client": "0.8.1",
@@ -19,9 +23,11 @@
     "@tailwindcss/typography": "latest",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "commander": "^14.0.3",
     "elysia": "latest",
     "lucide-react": "^1.14.0",
     "next": "^16.2.6",
+    "picocolors": "^1.1.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-hot-toast": "^2.6.0",

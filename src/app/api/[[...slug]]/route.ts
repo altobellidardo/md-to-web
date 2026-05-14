@@ -1,11 +1,12 @@
 import { Elysia, t } from "elysia";
 import { swagger } from "@elysiajs/swagger";
-import prisma from "@/lib/prisma";
+import prisma from "../../../lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 const app = new Elysia()
   .use(swagger())
+  .get("/api/status", () => ({ status: "operational", version: "0.1.0" }))
   .get("/api/posts/:id", async ({ params: { id }, set }) => {
     const post = await prisma.post.findUnique({
       where: { id },
@@ -18,12 +19,34 @@ const app = new Elysia()
 
     return post;
   })
+  .get(
+    "/api/posts",
+    async ({ query }) => {
+      const posts = await prisma.post.findMany({
+        where: {
+          clientId: query.clientId,
+        },
+        orderBy: {
+          createdAt: "desc",
+        },
+      });
+
+      return posts;
+    },
+    {
+      query: t.Object({
+        clientId: t.String(),
+      }),
+    }
+  )
   .post(
     "/api/posts",
     async ({ body }) => {
+      const { content, clientId } = body as { content: string; clientId?: string };
       const post = await prisma.post.create({
         data: {
-          content: body.content,
+          content,
+          clientId,
         },
       });
 
@@ -35,6 +58,37 @@ const app = new Elysia()
           minLength: 1,
           maxLength: 100000,
         }),
+        clientId: t.Optional(t.String()),
+      }),
+    }
+  )
+  .delete(
+    "/api/posts/:id",
+    async ({ params: { id }, query, set }) => {
+      // First verify ownership
+      const post = await prisma.post.findUnique({
+        where: { id },
+      });
+
+      if (!post) {
+        set.status = 404;
+        return { error: "Post not found" };
+      }
+
+      if (post.clientId !== query.clientId) {
+        set.status = 403;
+        return { error: "Unauthorized: You don't own this post" };
+      }
+
+      await prisma.post.delete({
+        where: { id },
+      });
+
+      return { success: true };
+    },
+    {
+      query: t.Object({
+        clientId: t.String(),
       }),
     }
   );
