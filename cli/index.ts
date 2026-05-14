@@ -22,7 +22,7 @@ const THEME = {
 };
 
 interface Config {
-  clientId: string;
+  sessionToken?: string;
   apiUrl: string;
 }
 
@@ -36,7 +36,6 @@ function getOrCreateConfig(): Config {
     currentConfig = JSON.parse(readFileSync(CONFIG_FILE, "utf-8"));
     
     // AUTO-FIX: If the saved apiUrl ends with /api, it causes double /api/api calls.
-    // We strip it here to ensure compatibility with existing installations.
     if (currentConfig.apiUrl.endsWith("/api")) {
       currentConfig.apiUrl = currentConfig.apiUrl.replace(/\/api$/, "");
       writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
@@ -44,7 +43,6 @@ function getOrCreateConfig(): Config {
     }
   } else {
     currentConfig = {
-      clientId: crypto.randomUUID(),
       apiUrl: DEFAULT_API_URL,
     };
     writeFileSync(CONFIG_FILE, JSON.stringify(currentConfig, null, 2));
@@ -55,7 +53,17 @@ function getOrCreateConfig(): Config {
 }
 
 const config = getOrCreateConfig();
-const fetch = edenFetch<App>(config.apiUrl);
+
+// Create edenFetch with session token if available
+const fetch = edenFetch<App>(config.apiUrl, {
+  fetcher: async (url, options) => {
+    const headers = new Headers(options?.headers);
+    if (config.sessionToken) {
+      headers.set("Cookie", `better-auth.session_token=${config.sessionToken}`);
+    }
+    return window.fetch(url, { ...options, headers });
+  }
+});
 
 // --- CLI Logic ---
 const program = new Command();
@@ -87,7 +95,7 @@ program
 
       const { data, error } = await fetch("/api/posts", {
         method: "POST",
-        body: { content, clientId: config.clientId },
+        body: { content },
       });
 
       if (error) throw error;
@@ -126,7 +134,6 @@ program
     try {
       const { data, error } = await fetch("/api/posts", {
         method: "GET",
-        query: { clientId: config.clientId },
       });
 
       if (error) throw error;
@@ -175,7 +182,6 @@ program
       const { error } = await fetch("/api/posts/:id", {
         method: "DELETE",
         params: { id },
-        query: { clientId: config.clientId },
       });
 
       if (error) throw error;
@@ -187,6 +193,113 @@ program
       p.log.error(err.message || "Unknown error occurred");
       process.exit(1);
     }
+  });
+
+program
+  .command("register")
+  .description("Create a new account")
+  .action(async () => {
+    p.intro(THEME.primary(" Md to Web: Registration "));
+
+    const name = await p.text({ message: "What's your name?" });
+    if (p.isCancel(name)) process.exit(0);
+
+    const email = await p.text({ 
+      message: "What's your email?",
+      validate: (v) => v.includes("@") ? undefined : "Invalid email"
+    });
+    if (p.isCancel(email)) process.exit(0);
+
+    const password = await p.password({ 
+      message: "Choose a strong password",
+      validate: (v) => v.length < 8 ? "Password too short" : undefined
+    });
+    if (p.isCancel(password)) process.exit(0);
+
+    const s = p.spinner();
+    s.start(THEME.dim("Creating account..."));
+
+    try {
+      // Better Auth signup endpoint
+      const response = await window.fetch(`${config.apiUrl}/api/auth/sign-up/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.message || "Registration failed");
+      }
+
+      s.stop(THEME.primary("Account created successfully!"));
+      p.log.info("You can now log in with 'md-to-web login'");
+      p.outro(THEME.secondary("Welcome aboard!"));
+    } catch (err: any) {
+      s.stop(THEME.error("Registration failed"));
+      p.log.error(err.message || "Unknown error occurred");
+      process.exit(1);
+    }
+  });
+
+program
+  .command("login")
+  .description("Login to your account")
+  .action(async () => {
+    p.intro(THEME.primary(" Md to Web: Login "));
+
+    const email = await p.text({ message: "Email" });
+    if (p.isCancel(email)) process.exit(0);
+
+    const password = await p.password({ message: "Password" });
+    if (p.isCancel(password)) process.exit(0);
+
+    const s = p.spinner();
+    s.start(THEME.dim("Authenticating..."));
+
+    try {
+      const response = await window.fetch(`${config.apiUrl}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.message || "Authentication failed");
+      }
+
+      // Extract session token from cookies
+      const setCookie = response.headers.get("set-cookie");
+      const tokenMatch = setCookie?.match(/better-auth\.session_token=([^;]+)/);
+      const token = tokenMatch ? tokenMatch[1] : null;
+
+      if (!token) {
+        throw new Error("No session token received from server");
+      }
+
+      // Save token
+      config.sessionToken = token;
+      writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+      chmodSync(CONFIG_FILE, 0o600);
+
+      s.stop(THEME.primary("Login successful!"));
+      p.outro(THEME.secondary("Session established."));
+    } catch (err: any) {
+      s.stop(THEME.error("Login failed"));
+      p.log.error(err.message || "Unknown error occurred");
+      process.exit(1);
+    }
+  });
+
+program
+  .command("logout")
+  .description("Logout from your account")
+  .action(async () => {
+    delete config.sessionToken;
+    writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+    p.log.info("Logged out successfully.");
+    p.outro(THEME.secondary("Goodbye!"));
   });
 
 program

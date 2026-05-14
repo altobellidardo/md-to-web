@@ -1,9 +1,15 @@
+"use client";
+
 import Link from "next/link";
-import { Zap } from "lucide-react";
+import { Zap, LogOut, User as UserIcon } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { Button } from "@/components/ui/button";
 
 export function NavBar() {
+  const { user, logout } = useAuth();
+
   return (
-    <nav className="flex items-center py-2">
+    <nav className="flex w-full items-center justify-between py-2">
       <Link href="/" className="flex items-center gap-5 group transition-all duration-300">
         <div className="relative">
           <div className="absolute -inset-2 bg-gradient-to-br from-primary/40 to-secondary/40 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition duration-500"></div>
@@ -13,6 +19,44 @@ export function NavBar() {
         </div>
         <h1 className="text-xl font-semibold tracking-tighter text-foreground uppercase italic leading-none">md to web</h1>
       </Link>
+
+      <div className="flex items-center gap-4">
+        {user ? (
+          <div className="flex items-center gap-6">
+            <Link href="/dashboard" className="hidden sm:block">
+              <Button variant="ghost" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary transition-colors">
+                Dashboard
+              </Button>
+            </Link>
+            <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-surface-container-high rounded-xl border border-white/5">
+              <UserIcon className="size-3.5 text-primary" />
+              <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/80">{user.name}</span>
+            </div>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              onClick={logout}
+              className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/40 hover:text-primary hover:bg-transparent transition-colors group"
+            >
+              <LogOut className="size-4 mr-2 group-hover:-translate-x-1 transition-transform" />
+              Sign Out
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-4">
+            <Link href="/auth/login">
+              <Button variant="ghost" className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60 hover:text-primary">
+                Login
+              </Button>
+            </Link>
+            <Link href="/auth/register">
+              <Button className="h-10 px-6 bg-surface-container-high text-primary hover:bg-surface-container-highest font-bold rounded-xl border border-white/5 uppercase tracking-widest text-[10px]">
+                Create Node
+              </Button>
+            </Link>
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

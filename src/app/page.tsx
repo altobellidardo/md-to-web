@@ -1,17 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { NavBar } from "@/components/layout/nav-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { PublishForm } from "@/components/home/publish-form";
 import { DeploymentSuccess } from "@/components/home/deployment-success";
 import { usePublish } from "@/hooks/use-publish";
+import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ArrowRight, Loader2, Lock } from "lucide-react";
 
 export default function Home() {
   const [content, setContent] = useState("");
   const [isZenMode, setIsZenMode] = useState(false);
   const { publish, isPublishing, createdId, reset } = usePublish();
+  const { user, loading } = useAuth();
 
   const handleReset = () => {
     reset();
@@ -49,14 +55,20 @@ export default function Home() {
           </header>
         )}
 
-        <PublishForm 
-          content={content} 
-          setContent={setContent} 
-          onPublish={() => publish(content)} 
-          isPublishing={isPublishing} 
-          isZenMode={isZenMode}
-          toggleZenMode={() => setIsZenMode(!isZenMode)}
-        />
+        {loading ? (
+          <div className="flex-1 flex items-center justify-center min-h-[60vh]">
+            <Loader2 className="size-10 text-primary/40 animate-spin" />
+          </div>
+        ) : (
+          <PublishForm 
+            content={content} 
+            setContent={setContent} 
+            onPublish={() => publish(content)} 
+            isPublishing={isPublishing} 
+            isZenMode={isZenMode}
+            toggleZenMode={() => setIsZenMode(!isZenMode)}
+          />
+        )}
       </div>
 
       {!isZenMode && <SiteFooter />}

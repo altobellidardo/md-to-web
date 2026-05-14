@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia";
 import { swagger } from "@elysiajs/swagger";
+import { cors } from "@elysiajs/cors";
 import prisma from "../../../lib/prisma";
+import { auth } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,6 +11,29 @@ const rateLimitMap = new Map<string, number[]>();
 
 const app = new Elysia()
   .use(swagger())
+  .use(cors({
+    origin: true, // Allow all origins (standard for local dev/demo)
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization"]
+  }))
+  .mount(auth.handler)
+  .macro({
+    auth: {
+      async resolve({ request: { headers }, set }) {
+        const session = await auth.api.getSession({ headers });
+
+        if (!session) {
+          set.status = 401;
+          return { error: "Unauthorized" };
+        }
+
+        return {
+          user: session.user,
+          session: session.session,
+        };
+      },
+    },
+  })
   .get("/api/status", () => ({ status: "operational", version: "0.1.0" }))
   .get("/api/posts/:id", async ({ params: { id }, set }) => {
     const post = await prisma.post.findUnique({
@@ -24,10 +49,10 @@ const app = new Elysia()
   })
   .get(
     "/api/posts",
-    async ({ query }) => {
+    async ({ user }) => {
       const posts = await prisma.post.findMany({
         where: {
-          clientId: query.clientId,
+          userId: user.id,
         },
         orderBy: {
           createdAt: "desc",
@@ -37,9 +62,7 @@ const app = new Elysia()
       return posts;
     },
     {
-      query: t.Object({
-        clientId: t.String(),
-      }),
+      auth: true,
     }
   )
   .derive(({ request }) => {
@@ -49,14 +72,12 @@ const app = new Elysia()
   })
   .post(
     "/api/posts",
-    async ({ body, ip, set }) => {
+    async ({ body, ip, set, user }) => {
       // Simple In-memory Rate Limiting
-      // In a real production edge environment, this would use Redis/Upstash
       const now = Date.now();
-      const identifier = (body as any).clientId || ip;
+      const identifier = user.id || ip;
       const lastRequest = rateLimitMap.get(identifier) || [];
       
-      // Filter requests from the last minute
       const recentRequests = lastRequest.filter(time => now - time < 60000);
       
       if (recentRequests.length >= 5) {
@@ -67,29 +88,29 @@ const app = new Elysia()
       recentRequests.push(now);
       rateLimitMap.set(identifier, recentRequests);
 
-      const { content, clientId } = body as { content: string; clientId?: string };
+      const { content } = body as { content: string };
       const post = await prisma.post.create({
         data: {
           content,
-          clientId,
+          userId: user.id,
         },
       });
 
       return post;
     },
     {
+      auth: true,
       body: t.Object({
         content: t.String({
           minLength: 1,
           maxLength: 100000,
         }),
-        clientId: t.Optional(t.String()),
       }),
     }
   )
   .delete(
     "/api/posts/:id",
-    async ({ params: { id }, query, set }) => {
+    async ({ params: { id }, user, set }) => {
       // First verify ownership
       const post = await prisma.post.findUnique({
         where: { id },
@@ -100,7 +121,7 @@ const app = new Elysia()
         return { error: "Post not found" };
       }
 
-      if (post.clientId !== query.clientId) {
+      if (post.userId !== user.id) {
         set.status = 403;
         return { error: "Unauthorized: You don't own this post" };
       }
@@ -112,9 +133,7 @@ const app = new Elysia()
       return { success: true };
     },
     {
-      query: t.Object({
-        clientId: t.String(),
-      }),
+      auth: true,
     }
   );
 
