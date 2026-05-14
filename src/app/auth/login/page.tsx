@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -13,35 +13,34 @@ import { cn } from "@/lib/utils";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const { push, refresh: routerRefresh } = useRouter();
   const { refresh } = useAuth();
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
 
-    try {
-      const res = await fetch("/api/auth/sign-in/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/auth/sign-in/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
 
-      if (res.ok) {
-        toast.success("Identity verified. Welcome back.");
-        await refresh();
-        router.push("/");
-        router.refresh();
-      } else {
-        const data = await res.json();
-        toast.error(data.message || "Authentication failed");
+        if (res.ok) {
+          toast.success("Identity verified. Welcome back.");
+          await refresh();
+          push("/");
+          routerRefresh();
+        } else {
+          const data = await res.json();
+          toast.error(data.message || "Authentication failed");
+        }
+      } catch (err) {
+        toast.error("Uplink connection failure");
       }
-    } catch (err) {
-      toast.error("Uplink connection failure");
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
   return (
@@ -64,7 +63,7 @@ export default function LoginPage() {
             </div>
             
             <div className="text-center space-y-2">
-              <h1 className="text-3xl font-bold tracking-tight text-foreground italic uppercase">Authenticate</h1>
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground italic uppercase">Authenticate</h1>
               <p className="text-[11px] font-bold text-muted-foreground/40 uppercase tracking-[0.4em] leading-relaxed">
                 Establish a secure uplink connection
               </p>
@@ -74,10 +73,11 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-6">
             <div className="space-y-2.5">
               <div className="flex justify-between items-center ml-1">
-                <label className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Email Identifier</label>
+                <label htmlFor="login-email" className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Email Identifier</label>
                 <Mail className="size-3 text-muted-foreground/20" />
               </div>
               <input
+                id="login-email"
                 type="email"
                 required
                 value={email}
@@ -89,10 +89,11 @@ export default function LoginPage() {
 
             <div className="space-y-2.5">
               <div className="flex justify-between items-center ml-1">
-                <label className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Access Key</label>
+                <label htmlFor="login-password" className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Access Key</label>
                 <Lock className="size-3 text-muted-foreground/20" />
               </div>
               <input
+                id="login-password"
                 type="password"
                 required
                 value={password}
@@ -104,13 +105,13 @@ export default function LoginPage() {
 
             <Button 
               type="submit" 
-              disabled={isLoading}
+              disabled={isPending}
               className={cn(
                 "w-full h-16 bg-gradient-to-b from-[#ffb4a7] to-[#e06f5d] text-[#611108] font-black rounded-[1.4rem] hover:shadow-[0_10px_30px_rgba(224,111,93,0.3)] transition-all uppercase tracking-[0.2em] text-[11px] border-t border-white/20 mt-4",
-                isLoading ? "opacity-80" : "hover:scale-[1.02] active:scale-[0.97]"
+                isPending ? "opacity-80" : "hover:scale-[1.02] active:scale-[0.97]"
               )}
             >
-              {isLoading ? (
+              {isPending ? (
                 <Loader2 className="size-6 animate-spin" />
               ) : (
                 <>

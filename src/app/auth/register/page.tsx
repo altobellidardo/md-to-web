@@ -14,35 +14,34 @@ export default function RegisterPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const { push, refresh: routerRefresh } = useRouter();
   const { refresh } = useAuth();
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/auth/sign-up/email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password }),
+        });
 
-    try {
-      const res = await fetch("/api/auth/sign-up/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
-      });
-
-      if (res.ok) {
-        toast.success("Identity initialized. Welcome to the network.");
-        await refresh();
-        router.push("/");
-        router.refresh();
-      } else {
-        const data = await res.json();
-        toast.error(data.message || "Registration sequence failed");
+        if (res.ok) {
+          toast.success("Identity initialized. Welcome to the network.");
+          await refresh();
+          push("/");
+          routerRefresh();
+        } else {
+          const data = await res.json();
+          toast.error(data.message || "Registration sequence failed");
+        }
+      } catch (err) {
+        toast.error("Network synchronization error");
       }
-    } catch (err) {
-      toast.error("Network synchronization error");
-    } finally {
-      setIsLoading(false);
-    }
+    });
   };
 
   return (
@@ -63,7 +62,7 @@ export default function RegisterPage() {
             </div>
             
             <div className="text-center space-y-2">
-              <h1 className="text-3xl font-bold tracking-tight text-foreground italic uppercase">Initialize Node</h1>
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground italic uppercase">Initialize Node</h1>
               <p className="text-[11px] font-bold text-muted-foreground/40 uppercase tracking-[0.4em] leading-relaxed">
                 Register identity on the deployment network
               </p>
@@ -73,10 +72,11 @@ export default function RegisterPage() {
           <form onSubmit={handleRegister} className="space-y-6">
             <div className="space-y-2.5">
               <div className="flex justify-between items-center ml-1">
-                <label className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Full Name / Alias</label>
+                <label htmlFor="reg-name" className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Full Name / Alias</label>
                 <UserIcon className="size-3 text-muted-foreground/20" />
               </div>
               <input
+                id="reg-name"
                 type="text"
                 required
                 value={name}
@@ -88,10 +88,11 @@ export default function RegisterPage() {
 
             <div className="space-y-2.5">
               <div className="flex justify-between items-center ml-1">
-                <label className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Email Identifier</label>
+                <label htmlFor="reg-email" className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Email Identifier</label>
                 <Mail className="size-3 text-muted-foreground/20" />
               </div>
               <input
+                id="reg-email"
                 type="email"
                 required
                 value={email}
@@ -103,10 +104,11 @@ export default function RegisterPage() {
 
             <div className="space-y-2.5">
               <div className="flex justify-between items-center ml-1">
-                <label className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Access Key</label>
+                <label htmlFor="reg-password" className="text-[10px] font-bold text-muted-foreground/30 uppercase tracking-[0.25em]">Access Key</label>
                 <Lock className="size-3 text-muted-foreground/20" />
               </div>
               <input
+                id="reg-password"
                 type="password"
                 required
                 value={password}
@@ -118,13 +120,13 @@ export default function RegisterPage() {
 
             <Button 
               type="submit" 
-              disabled={isLoading}
+              disabled={isPending}
               className={cn(
                 "w-full h-16 bg-gradient-to-b from-[#ffb4a7] to-[#e06f5d] text-[#611108] font-black rounded-[1.4rem] hover:shadow-[0_10px_30px_rgba(224,111,93,0.3)] transition-all uppercase tracking-[0.2em] text-[11px] border-t border-white/20 mt-4",
-                isLoading ? "opacity-80" : "hover:scale-[1.02] active:scale-[0.97]"
+                isPending ? "opacity-80" : "hover:scale-[1.02] active:scale-[0.97]"
               )}
             >
-              {isLoading ? (
+              {isPending ? (
                 <Loader2 className="size-6 animate-spin" />
               ) : (
                 <>

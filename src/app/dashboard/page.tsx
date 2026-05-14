@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, redirect } from "next/navigation";
 import Link from "next/link";
 import { NavBar } from "@/components/layout/nav-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -25,13 +24,6 @@ import ReactMarkdown from "react-markdown";
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const { posts, loading: postsLoading, deletePost } = usePosts();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/auth/login");
-    }
-  }, [user, authLoading, router]);
 
   if (authLoading) {
     return (
@@ -41,7 +33,9 @@ export default function DashboardPage() {
     );
   }
 
-  if (!user) return null;
+  if (!user) {
+    redirect("/auth/login");
+  }
 
   return (
     <main className="flex min-h-screen flex-col items-center pt-4 px-6 pb-6 lg:pt-8 lg:px-12 lg:pb-12 relative overflow-hidden bg-background">

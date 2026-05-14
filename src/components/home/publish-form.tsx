@@ -173,7 +173,7 @@ export function PublishForm({
             isZenMode && "h-11 px-6 rounded-xl"
           )}
         >
-          {isPublishing ? "Publishing..." : "Initialize Deployment"}
+          {isPublishing ? "Publishing…" : "Initialize Deployment"}
           <Send className={cn("ml-3 size-4 stroke-[3px]", isZenMode && "ml-2 size-3.5")} />
         </Button>
       </div>
