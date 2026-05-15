@@ -55,13 +55,13 @@ function getOrCreateConfig(): Config {
 const config = getOrCreateConfig();
 
 // Create edenFetch with session token if available
-const fetch = edenFetch<App>(config.apiUrl, {
+const fetchApi = edenFetch<App>(config.apiUrl, {
   fetcher: async (url, options) => {
     const headers = new Headers(options?.headers);
     if (config.sessionToken) {
       headers.set("Cookie", `better-auth.session_token=${config.sessionToken}`);
     }
-    return window.fetch(url, { ...options, headers });
+    return fetch(url, { ...options, headers });
   }
 });
 
@@ -93,7 +93,7 @@ program
       const content = readFileSync(file, "utf-8");
       s.message(THEME.dim("Uploading to hyperspace..."));
 
-      const { data, error } = await fetch("/api/posts", {
+      const { data, error } = await fetchApi("/api/posts", {
         method: "POST",
         body: { content },
       });
@@ -132,7 +132,7 @@ program
     s.start(THEME.dim("Fetching deployments..."));
 
     try {
-      const { data, error } = await fetch("/api/posts", {
+      const { data, error } = await fetchApi("/api/posts", {
         method: "GET",
       });
 
@@ -179,7 +179,7 @@ program
     s.start(THEME.dim("Deleting..."));
 
     try {
-      const { error } = await fetch("/api/posts/:id", {
+      const { error } = await fetchApi("/api/posts/:id", {
         method: "DELETE",
         params: { id },
       });
@@ -221,7 +221,7 @@ program
 
     try {
       // Better Auth signup endpoint
-      const response = await window.fetch(`${config.apiUrl}/api/auth/sign-up/email`, {
+      const response = await fetch(`${config.apiUrl}/api/auth/sign-up/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, password }),
@@ -258,7 +258,7 @@ program
     s.start(THEME.dim("Authenticating..."));
 
     try {
-      const response = await window.fetch(`${config.apiUrl}/api/auth/sign-in/email`, {
+      const response = await fetch(`${config.apiUrl}/api/auth/sign-in/email`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -310,7 +310,7 @@ program
     s.start(THEME.dim("Pinging uplink..."));
 
     try {
-      const { data, error } = await fetch("/api/status", { method: "GET" });
+      const { data, error } = await fetchApi("/api/status", { method: "GET" });
       if (error) throw error;
 
       s.stop(THEME.primary("Uplink Operational"));
@@ -319,7 +319,8 @@ program
       p.log.info(`${THEME.dim("Status:")}  ${res.status}`);
     } catch (err: any) {
       s.stop(THEME.error("Uplink Offline"));
-      p.log.error("Could not reach the server.");
+      p.log.error(err.message || "Could not reach the server.");
+      if (err.cause) console.error(err.cause);
     }
   });
 
