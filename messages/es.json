@@ -53,5 +53,15 @@
     "liveUrl": "Enlace en Vivo",
     "copyUrl": "Capturar Enlace de Acceso",
     "newDeployment": "Inicializar Nuevo Protocolo"
+  },
+  "CLIAuth": {
+    "title": "Autorizar Acceso CLI",
+    "subtitle": "Una herramienta de línea de comandos solicita acceso seguro a tu nodo de despliegue.",
+    "codeLabel": "Código de Dispositivo",
+    "authorizeButton": "Autorizar Acceso",
+    "successTitle": "Acceso Autorizado",
+    "successSubtitle": "El enlace de la terminal ha sido establecido. Ya puedes cerrar esta pestaña.",
+    "invalidCode": "Código de autorización inválido o expirado.",
+    "warning": "Atención: Solo autoriza aplicaciones en las que confíes."
   }
 }

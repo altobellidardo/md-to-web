@@ -53,5 +53,15 @@
     "liveUrl": "Uplink Live",
     "copyUrl": "Capture Access Link",
     "newDeployment": "Initialize New Protocol"
+  },
+  "CLIAuth": {
+    "title": "Authorize CLI Access",
+    "subtitle": "A command-line tool is requesting secure access to your deployment node.",
+    "codeLabel": "Device Code",
+    "authorizeButton": "Authorize Access",
+    "successTitle": "Access Authorized",
+    "successSubtitle": "The terminal uplink has been established. You can now close this tab.",
+    "invalidCode": "Invalid or expired authorization code.",
+    "warning": "Warning: Only authorize applications you trust."
   }
 }

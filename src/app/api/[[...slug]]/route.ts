@@ -9,10 +9,13 @@ export const dynamic = "force-dynamic";
 // Simple in-memory rate limit store
 const rateLimitMap = new Map<string, number[]>();
 
+// In-memory store for CLI device flow
+const cliAuthMap = new Map<string, { token: string | null, expiresAt: number }>();
+
 const app = new Elysia()
   .use(swagger())
   .use(cors({
-    origin: true, // Allow all origins (standard for local dev/demo)
+    origin: true,
     credentials: true,
     allowedHeaders: ["Content-Type", "Authorization"]
   }))
@@ -35,6 +38,66 @@ const app = new Elysia()
     },
   })
   .get("/api/status", () => ({ status: "operational", version: "0.1.0" }))
+  .post("/api/cli-auth/init", () => {
+    const code = crypto.randomUUID();
+    // Expires in 5 minutes
+    cliAuthMap.set(code, { token: null, expiresAt: Date.now() + 5 * 60 * 1000 });
+    return { code };
+  })
+  .get("/api/cli-auth/poll", ({ query: { code }, set }) => {
+    if (!code) {
+      set.status = 400;
+      return { error: "Code is required" };
+    }
+
+    const data = cliAuthMap.get(code);
+    if (!data) {
+      set.status = 404;
+      return { error: "Code not found or expired" };
+    }
+
+    if (Date.now() > data.expiresAt) {
+      cliAuthMap.delete(code);
+      set.status = 404;
+      return { error: "Code expired" };
+    }
+
+    if (data.token) {
+      // Code is authorized
+      cliAuthMap.delete(code); // Clean up
+      return { status: "authorized", token: data.token };
+    }
+
+    return { status: "pending" };
+  }, {
+    query: t.Object({
+      code: t.String(),
+    })
+  })
+  .post("/api/cli-auth/confirm", async ({ body: { code }, session, set }) => {
+    const data = cliAuthMap.get(code);
+    
+    if (!data) {
+      set.status = 404;
+      return { error: "Code not found or expired" };
+    }
+
+    if (Date.now() > data.expiresAt) {
+      cliAuthMap.delete(code);
+      set.status = 404;
+      return { error: "Code expired" };
+    }
+
+    // Link the actual session token to the device code
+    cliAuthMap.set(code, { ...data, token: session.token });
+    
+    return { success: true };
+  }, {
+    auth: true,
+    body: t.Object({
+      code: t.String(),
+    })
+  })
   .get("/api/posts/:id", async ({ params: { id }, set }) => {
     const post = await prisma.post.findUnique({
       where: { id },

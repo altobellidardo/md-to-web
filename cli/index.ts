@@ -244,49 +244,88 @@ program
 
 program
   .command("login")
-  .description("Login to your account")
+  .description("Login to your account via web")
   .action(async () => {
-    p.intro(THEME.primary(" Md to Web: Login "));
-
-    const email = await p.text({ message: "Email" });
-    if (p.isCancel(email)) process.exit(0);
-
-    const password = await p.password({ message: "Password" });
-    if (p.isCancel(password)) process.exit(0);
+    p.intro(THEME.primary(" Md to Web: Web Authentication "));
 
     const s = p.spinner();
-    s.start(THEME.dim("Authenticating..."));
+    s.start(THEME.dim("Initializing device flow..."));
 
     try {
-      const response = await fetch(`${config.apiUrl}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+      // 1. Init device flow
+      const { data, error } = await fetchApi("/api/cli-auth/init", { method: "POST" });
+      if (error) throw error;
+
+      const { code } = data as { code: string };
+      const authUrl = `${config.apiUrl}/auth/cli?code=${code}`;
+
+      s.stop(THEME.primary("Authentication request created"));
+
+      p.note(
+        `${THEME.dim("Code:")} ${pc.bold(pc.cyan(code))}\n` +
+        `${THEME.dim("URL: ")} ${pc.underline(authUrl)}`,
+        "Action Required"
+      );
+
+      // 2. Open browser
+      p.log.info("Opening your default browser for authorization...");
+      try {
+        const platform = process.platform;
+        const cmd = platform === "win32" ? "start" : platform === "darwin" ? "open" : "xdg-open";
+        require("node:child_process").exec(`${cmd} ${authUrl}`);
+      } catch (e) {
+        p.log.warn("Could not open browser automatically. Please click the link above.");
+      }
+
+      // 3. Polling
+      const pollSpinner = p.spinner();
+      pollSpinner.start(THEME.dim("Awaiting authorization from web..."));
+
+      return new Promise((resolve) => {
+        const interval = setInterval(async () => {
+          try {
+            const { data: pollData, error: pollError } = await fetchApi("/api/cli-auth/poll", {
+              method: "GET",
+              query: { code }
+            });
+
+            if (pollError) {
+              clearInterval(interval);
+              pollSpinner.stop(THEME.error("Authentication expired or invalid"));
+              p.log.error(pollError.message || "Session timeout");
+              process.exit(1);
+            }
+
+            const res = pollData as { status: string; token?: string };
+
+            if (res.status === "authorized" && res.token) {
+              clearInterval(interval);
+              
+              // Save token
+              config.sessionToken = res.token;
+              writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
+              chmodSync(CONFIG_FILE, 0o600);
+
+              pollSpinner.stop(THEME.primary("Login successful!"));
+              p.outro(THEME.secondary("Terminal uplink established."));
+              resolve(undefined);
+            }
+          } catch (e) {
+            // Silently continue polling on connection errors
+          }
+        }, 2000);
+
+        // Timeout after 5 minutes
+        setTimeout(() => {
+          clearInterval(interval);
+          pollSpinner.stop(THEME.error("Authentication timed out"));
+          p.outro(THEME.error("Please try running 'login' again."));
+          process.exit(1);
+        }, 5 * 60 * 1000);
       });
 
-      if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.message || "Authentication failed");
-      }
-
-      // Extract session token from cookies
-      const setCookie = response.headers.get("set-cookie");
-      const tokenMatch = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-      const token = tokenMatch ? tokenMatch[1] : null;
-
-      if (!token) {
-        throw new Error("No session token received from server");
-      }
-
-      // Save token
-      config.sessionToken = token;
-      writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
-      chmodSync(CONFIG_FILE, 0o600);
-
-      s.stop(THEME.primary("Login successful!"));
-      p.outro(THEME.secondary("Session established."));
     } catch (err: any) {
-      s.stop(THEME.error("Login failed"));
+      s.stop(THEME.error("Failed to initialize login"));
       p.log.error(err.message || "Unknown error occurred");
       process.exit(1);
     }
