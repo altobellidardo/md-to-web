@@ -282,6 +282,13 @@ program
       pollSpinner.start(THEME.dim("Awaiting authorization from web..."));
 
       return new Promise((resolve) => {
+        const timeout = setTimeout(() => {
+          clearInterval(interval);
+          pollSpinner.stop(THEME.error("Authentication timed out"));
+          p.outro(THEME.error("Please try running 'login' again."));
+          process.exit(1);
+        }, 5 * 60 * 1000);
+
         const interval = setInterval(async () => {
           try {
             const { data: pollData, error: pollError } = await fetchApi("/api/cli-auth/poll", {
@@ -291,6 +298,7 @@ program
 
             if (pollError) {
               clearInterval(interval);
+              clearTimeout(timeout);
               pollSpinner.stop(THEME.error("Authentication expired or invalid"));
               p.log.error(pollError.message || "Session timeout");
               process.exit(1);
@@ -300,6 +308,7 @@ program
 
             if (res.status === "authorized" && res.token) {
               clearInterval(interval);
+              clearTimeout(timeout);
               
               // Save token
               config.sessionToken = res.token;
@@ -308,20 +317,12 @@ program
 
               pollSpinner.stop(THEME.primary("Login successful!"));
               p.outro(THEME.secondary("Terminal uplink established."));
-              resolve(undefined);
+              process.exit(0);
             }
           } catch (e) {
             // Silently continue polling on connection errors
           }
         }, 2000);
-
-        // Timeout after 5 minutes
-        setTimeout(() => {
-          clearInterval(interval);
-          pollSpinner.stop(THEME.error("Authentication timed out"));
-          p.outro(THEME.error("Please try running 'login' again."));
-          process.exit(1);
-        }, 5 * 60 * 1000);
       });
 
     } catch (err: any) {
