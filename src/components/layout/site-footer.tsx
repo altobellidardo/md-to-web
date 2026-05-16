@@ -1,11 +1,11 @@
-import { Shield, User, Zap } from "lucide-react";
+import { Shield, User, Zap } from 'lucide-react'
 
 export function SiteFooter() {
   return (
     <footer className="w-full relative mt-32 pb-16 px-6 overflow-hidden">
       {/* Decorative background element */}
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-6xl h-px bg-gradient-to-r from-transparent via-white/10 to-transparent"></div>
-      
+
       <div className="max-w-6xl mx-auto pt-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-12">
           <div className="space-y-6">
@@ -13,24 +13,30 @@ export function SiteFooter() {
               <div className="size-10 rounded-xl bg-gradient-to-br from-[#ffb4a7] to-[#e06f5d] flex items-center justify-center shadow-lg shadow-[#ffb4a7]/20">
                 <Zap className="size-5 text-[#611108]" />
               </div>
-              <span className="text-lg font-semibold tracking-tighter uppercase italic">md to web</span>
+              <span className="text-lg font-semibold tracking-tighter uppercase italic">
+                md to web
+              </span>
             </div>
-            
+
             <p className="text-muted-foreground/60 text-sm max-w-sm leading-relaxed">
-              Sophisticated markdown deployment node for premium late-night social experiences.
+              Sophisticated markdown deployment node for premium late-night
+              social experiences.
             </p>
           </div>
 
           <div className="flex flex-col gap-4 mb-1">
             <div className="flex items-center gap-3 group">
-              <User className="size-4 text-primary" /> 
-              <a 
-                href="https://github.com/altobellidardo" 
-                target="_blank" 
+              <User className="size-4 text-primary" />
+              <a
+                href="https://github.com/altobellidardo"
+                target="_blank"
                 rel="noopener noreferrer"
                 className="text-muted-foreground/60 text-sm"
               >
-                Made with passion by <span className="group-hover:text-primary transition-colors duration-300 uppercase">Altobellidardo</span>
+                Made with passion by{' '}
+                <span className="group-hover:text-primary transition-colors duration-300 uppercase">
+                  Altobellidardo
+                </span>
               </a>
             </div>
 
@@ -46,7 +52,7 @@ export function SiteFooter() {
         </div>
       </div>
     </footer>
-  );
+  )
 }
 
 export function ContentVerified() {
@@ -64,5 +70,5 @@ export function ContentVerified() {
         </span>
       </div>
     </div>
-  );
+  )
 }

@@ -1,19 +1,19 @@
-import ReactMarkdown, { Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeSanitize from "rehype-sanitize";
-import { Hexagon } from "lucide-react";
-import { ContentVerified } from "@/components/layout/site-footer";
+import { Hexagon } from 'lucide-react'
+import ReactMarkdown, { type Components } from 'react-markdown'
+import rehypeSanitize from 'rehype-sanitize'
+import remarkGfm from 'remark-gfm'
+import { ContentVerified } from '@/components/layout/site-footer'
 
 interface PostViewerProps {
-  content: string;
-  title?: string;
+  content: string
+  title?: string
 }
 
 const MarkdownComponents: Components = {
   a: ({ node, ...props }) => (
     <a {...props} target="_blank" rel="noopener noreferrer" />
-  ),
-};
+  )
+}
 
 export function PostViewer({ content, title }: PostViewerProps) {
   return (
@@ -25,7 +25,7 @@ export function PostViewer({ content, title }: PostViewerProps) {
 
       {/* Progress Accent */}
       <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-transparent via-primary/30 to-transparent"></div>
-      
+
       {title && (
         <header className="mb-12 relative z-10">
           <h1 className="text-4xl lg:text-5xl font-semibold tracking-tighter uppercase text-foreground mb-4">
@@ -35,7 +35,8 @@ export function PostViewer({ content, title }: PostViewerProps) {
         </header>
       )}
 
-      <div className="prose prose-invert prose-zinc max-w-none 
+      <div
+        className="prose prose-invert prose-zinc max-w-none 
         prose-headings:font-semibold prose-headings:tracking-tighter prose-headings:uppercase prose-headings:text-foreground
         prose-p:text-muted-foreground prose-p:leading-relaxed prose-p:text-lg
         prose-a:text-primary prose-a:no-underline hover:prose-a:opacity-80 prose-a:transition-opacity
@@ -44,7 +45,7 @@ export function PostViewer({ content, title }: PostViewerProps) {
         prose-img:rounded-[2.5rem] prose-img:shadow-2xl
         prose-blockquote:border-l-4 prose-blockquote:border-primary prose-blockquote:bg-primary/5 prose-blockquote:py-6 prose-blockquote:px-10 prose-blockquote:rounded-r-[2rem] prose-blockquote:italic prose-blockquote:text-muted-foreground"
       >
-        <ReactMarkdown 
+        <ReactMarkdown
           remarkPlugins={[remarkGfm]}
           rehypePlugins={[rehypeSanitize]}
           components={MarkdownComponents}
@@ -55,5 +56,5 @@ export function PostViewer({ content, title }: PostViewerProps) {
 
       <ContentVerified />
     </article>
-  );
+  )
 }

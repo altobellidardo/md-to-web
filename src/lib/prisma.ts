@@ -1,20 +1,21 @@
-import { PrismaClient } from "@prisma/client";
-import { PrismaLibSql } from "@prisma/adapter-libsql";
+import { PrismaLibSql } from '@prisma/adapter-libsql'
+import { PrismaClient } from '@prisma/client'
 
 const adapter = new PrismaLibSql({
-  url: "file:./prisma/dev.db",
-});
+  url: 'file:./prisma/dev.db'
+})
 
 const prismaClientSingleton = () => {
-  return new PrismaClient({ adapter });
-};
-
-declare global {
-  var prisma: undefined | ReturnType<typeof prismaClientSingleton>;
+  return new PrismaClient({ adapter })
 }
 
-const prisma = globalThis.prisma ?? prismaClientSingleton();
+declare global {
+  var prisma: undefined | ReturnType<typeof prismaClientSingleton>
+}
 
-export default prisma;
+// biome-ignore lint/suspicious/noRedeclare: common singleton pattern for prisma in dev
+const prisma = globalThis.prisma ?? prismaClientSingleton()
 
-if (process.env.NODE_ENV !== "production") globalThis.prisma = prisma;
+export default prisma
+
+if (process.env.NODE_ENV !== 'production') globalThis.prisma = prisma

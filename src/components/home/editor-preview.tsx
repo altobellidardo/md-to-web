@@ -1,23 +1,27 @@
-import ReactMarkdown, { Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import ReactMarkdown, { type Components } from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 interface EditorPreviewProps {
-  content: string;
+  content: string
 }
 
 const MarkdownComponents: Components = {
   a: ({ node, ...props }) => (
     <a {...props} target="_blank" rel="noopener noreferrer" />
-  ),
-};
+  )
+}
 
-export function EditorPreview({ content, ref }: EditorPreviewProps & { ref?: React.Ref<HTMLDivElement> }) {
+export function EditorPreview({
+  content,
+  ref
+}: EditorPreviewProps & { ref?: React.Ref<HTMLDivElement> }) {
   return (
-    <div 
+    <div
       ref={ref}
       className="flex-1 p-5 sm:p-8 lg:p-10 text-foreground overflow-y-auto max-h-[50vh] lg:max-h-[80vh] custom-scrollbar"
     >
-      <div className="prose prose-invert prose-zinc max-w-none 
+      <div
+        className="prose prose-invert prose-zinc max-w-none 
         prose-headings:font-semibold prose-headings:tracking-tighter prose-headings:uppercase prose-headings:text-foreground
         prose-p:text-muted-foreground prose-p:leading-relaxed prose-p:text-base
         prose-a:text-primary prose-a:no-underline hover:prose-a:opacity-80 prose-a:transition-opacity
@@ -27,7 +31,7 @@ export function EditorPreview({ content, ref }: EditorPreviewProps & { ref?: Rea
         prose-blockquote:border-l-4 prose-blockquote:border-primary prose-blockquote:bg-primary/5 prose-blockquote:py-4 prose-blockquote:px-8 prose-blockquote:rounded-r-2xl prose-blockquote:italic prose-blockquote:text-muted-foreground"
       >
         {content ? (
-          <ReactMarkdown 
+          <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={MarkdownComponents}
           >
@@ -40,5 +44,5 @@ export function EditorPreview({ content, ref }: EditorPreviewProps & { ref?: Rea
         )}
       </div>
     </div>
-  );
+  )
 }
