@@ -37,7 +37,7 @@ export default function CLIAuthPage({
   }
 
   if (!user) {
-    redirect('/auth/login')
+    redirect({ href: '/auth/login', locale: (use(paramsPromise)).locale })
     return null
   }
 

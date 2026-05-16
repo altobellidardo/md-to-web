@@ -100,7 +100,7 @@ const app = new Elysia()
       }
 
       // Link the actual session token to the device code
-      cliAuthMap.set(code, { ...data, token: session.token })
+      cliAuthMap.set(code, { ...data, token: (session as any).session.token })
 
       return { success: true }
     },
@@ -128,7 +128,7 @@ const app = new Elysia()
     async ({ user }) => {
       const posts = await prisma.post.findMany({
         where: {
-          userId: user.id
+          userId: (user as any).id
         },
         orderBy: {
           createdAt: 'desc'
@@ -151,7 +151,7 @@ const app = new Elysia()
     async ({ body, ip, set, user }) => {
       // Simple In-memory Rate Limiting
       const now = Date.now()
-      const identifier = user.id || ip
+      const identifier = (user as any).id || ip
       const lastRequest = rateLimitMap.get(identifier) || []
 
       const recentRequests = lastRequest.filter((time) => now - time < 60000)
@@ -169,7 +169,7 @@ const app = new Elysia()
         data: {
           content,
           title: title || null,
-          userId: user.id
+          userId: (user as any).id
         }
       })
 
@@ -203,7 +203,7 @@ const app = new Elysia()
         return { error: 'Post not found' }
       }
 
-      if (post.userId !== user.id) {
+      if (post.userId !== (user as any).id) {
         set.status = 403
         return { error: "Unauthorized: You don't own this post" }
       }

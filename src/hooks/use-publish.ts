@@ -23,6 +23,7 @@ export function usePublish() {
     try {
       const { data, error } = await fetchApi('/api/posts', {
         method: 'POST',
+        headers: {},
         body: {
           content,
           title: title?.trim() || undefined

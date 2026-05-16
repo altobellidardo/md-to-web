@@ -25,7 +25,8 @@ export default async function DashboardPage({
   ])
 
   if (!session) {
-    redirect('/auth/login')
+    redirect({ href: '/auth/login', locale })
+    return null
   }
 
   const posts = await prisma.post.findMany({
