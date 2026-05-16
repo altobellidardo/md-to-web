@@ -16,12 +16,14 @@ interface HomeClientProps {
 
 export default function HomeClient({ initialUser }: HomeClientProps) {
   const [content, setContent] = useState("");
+  const [title, setTitle] = useState("");
   const [isZenMode, setIsZenMode] = useState(false);
   const { publish, isPublishing, createdId, reset } = usePublish();
   
   const handleReset = () => {
     reset();
     setContent("");
+    setTitle("");
   };
 
   if (createdId) {
@@ -58,7 +60,9 @@ export default function HomeClient({ initialUser }: HomeClientProps) {
         <PublishForm 
           content={content} 
           setContent={setContent} 
-          onPublish={() => publish(content)} 
+          title={title}
+          setTitle={setTitle}
+          onPublish={() => publish(content, title)} 
           isPublishing={isPublishing} 
           isZenMode={isZenMode}
           toggleZenMode={() => setIsZenMode(!isZenMode)}

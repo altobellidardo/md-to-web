@@ -6,6 +6,7 @@ import { ContentVerified } from "@/components/layout/site-footer";
 
 interface PostViewerProps {
   content: string;
+  title?: string;
 }
 
 const MarkdownComponents: Components = {
@@ -14,7 +15,7 @@ const MarkdownComponents: Components = {
   ),
 };
 
-export function PostViewer({ content }: PostViewerProps) {
+export function PostViewer({ content, title }: PostViewerProps) {
   return (
     <article className="relative w-full glass-card rounded-[2.5rem] p-8 lg:p-16 shadow-2xl overflow-hidden group">
       {/* Hexagonal Identity Watermark */}
@@ -25,6 +26,15 @@ export function PostViewer({ content }: PostViewerProps) {
       {/* Progress Accent */}
       <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-transparent via-primary/30 to-transparent"></div>
       
+      {title && (
+        <header className="mb-12 relative z-10">
+          <h1 className="text-4xl lg:text-5xl font-semibold tracking-tighter uppercase text-foreground mb-4">
+            {title}
+          </h1>
+          <div className="h-1 w-20 bg-primary/40 rounded-full"></div>
+        </header>
+      )}
+
       <div className="prose prose-invert prose-zinc max-w-none 
         prose-headings:font-semibold prose-headings:tracking-tighter prose-headings:uppercase prose-headings:text-foreground
         prose-p:text-muted-foreground prose-p:leading-relaxed prose-p:text-lg

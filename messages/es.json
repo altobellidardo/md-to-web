@@ -30,6 +30,7 @@
   },
   "Home": {
     "editorPlaceholder": "Inicializar narrativa de despliegue...",
+    "titlePlaceholder": "Título de Narrativa (Opcional)...",
     "publishButton": "Inicializar Despliegue",
     "publishing": "Publicando…",
     "characters": "{count} caracteres",

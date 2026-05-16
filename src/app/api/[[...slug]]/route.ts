@@ -151,10 +151,11 @@ const app = new Elysia()
       recentRequests.push(now);
       rateLimitMap.set(identifier, recentRequests);
 
-      const { content } = body as { content: string };
+      const { content, title } = body as { content: string, title?: string };
       const post = await prisma.post.create({
         data: {
           content,
+          title: title || null,
           userId: user.id,
         },
       });
@@ -168,6 +169,9 @@ const app = new Elysia()
           minLength: 1,
           maxLength: 100000,
         }),
+        title: t.Optional(t.String({
+          maxLength: 100,
+        })),
       }),
     }
   )

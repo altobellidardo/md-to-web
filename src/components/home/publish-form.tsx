@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { Send, FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useFileUpload } from "@/hooks/use-file-upload";
 import { EditorToolbar } from "./editor-toolbar";
 import { EditorPreview } from "./editor-preview";
@@ -16,6 +17,8 @@ import { useTranslations } from "next-intl";
 interface PublishFormProps {
   content: string;
   setContent: (content: string) => void;
+  title: string;
+  setTitle: (title: string) => void;
   onPublish: () => void;
   isPublishing: boolean;
   isZenMode: boolean;
@@ -25,6 +28,8 @@ interface PublishFormProps {
 export function PublishForm({ 
   content, 
   setContent, 
+  title,
+  setTitle,
   onPublish, 
   isPublishing,
   isZenMode,
@@ -111,6 +116,22 @@ export function PublishForm({
         isZenMode={isZenMode} 
         toggleZenMode={toggleZenMode} 
       />
+
+      {/* Optional Title Field */}
+      <div className={cn(
+        "relative transition-all duration-300",
+        isZenMode ? "mb-2" : "mb-0"
+      )}>
+        <Input
+          placeholder={t("titlePlaceholder") || "Optional Narrative Title..."}
+          value={title}
+          onChange={(e) => setTitle(e.target.value.substring(0, 100))}
+          className="h-14 px-8 bg-card/40 border-white/5 rounded-2xl text-lg font-medium tracking-tight placeholder:text-muted-foreground/20 focus-visible:ring-primary/20 transition-all duration-500"
+        />
+        <div className="absolute right-6 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted-foreground/20 uppercase tracking-[0.2em] font-mono pointer-events-none">
+          {title.length}/100
+        </div>
+      </div>
 
       <div 
         className={cn(

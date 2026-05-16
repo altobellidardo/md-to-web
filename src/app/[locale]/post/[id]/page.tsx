@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { Metadata } from "next";
+import { Post } from "@prisma/client";
 import { NavBar } from "@/components/layout/nav-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { PostViewer } from "@/components/post/post-viewer";
@@ -17,7 +18,7 @@ export async function generateMetadata({
   params: Promise<{ id: string, locale: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const post = await prisma.post.findUnique({
+  const post: Post | null = await prisma.post.findUnique({
     where: { id },
   });
 
@@ -27,8 +28,9 @@ export async function generateMetadata({
     };
   }
 
-  // Extract a snippet for the title
-  const title = post.content.split("\n")[0].replace(/[#*`]/g, "").trim().substring(0, 60) || "Narrative Post";
+  // Use explicit title or fallback to snippet
+  const titleSnippet = post.content.split("\n")[0].replace(/[#*`]/g, "").trim().substring(0, 60) || "Narrative Post";
+  const title = post.title || titleSnippet;
 
   return {
     title: `${title} | Md-to-Web`,
@@ -49,7 +51,7 @@ export default async function PostPage({
   const { id, locale } = await params;
   setRequestLocale(locale);
 
-  const post = await prisma.post.findUnique({
+  const post: Post | null = await prisma.post.findUnique({
     where: { id },
   });
 
@@ -66,7 +68,7 @@ export default async function PostPage({
       <div className="z-10 w-full max-w-4xl flex flex-col gap-10">
         <NavBar />
         
-        <PostViewer content={post.content} />
+        <PostViewer content={post.content} title={post.title || undefined} />
 
         <SiteFooter />
       </div>

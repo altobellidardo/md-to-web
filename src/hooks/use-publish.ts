@@ -10,7 +10,7 @@ export function usePublish() {
   const { user } = useAuth();
   const router = useRouter();
 
-  const publish = async (content: string) => {
+  const publish = async (content: string, title?: string) => {
     if (!content.trim()) return;
 
     if (!user) {
@@ -23,7 +23,10 @@ export function usePublish() {
     try {
       const { data, error } = await fetchApi("/api/posts", {
         method: "POST",
-        body: { content },
+        body: { 
+          content,
+          title: title?.trim() || undefined 
+        },
       });
 
       if (error) {
