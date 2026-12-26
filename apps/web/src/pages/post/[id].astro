@@ -13,9 +13,16 @@ let post: {
 } | null = null;
 
 if (id) {
-  const res = await fetch(`${getServerApiUrl()}/api/posts/${id}`);
-  if (res.ok) {
-    post = await res.json();
+  try {
+    const res = await fetch(
+      `${getServerApiUrl()}/api/posts/${encodeURIComponent(id)}`,
+      { signal: AbortSignal.timeout(5000) },
+    );
+    if (res.ok) {
+      post = await res.json();
+    }
+  } catch {
+    Astro.response.status = 503;
   }
 }
 

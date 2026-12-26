@@ -10,13 +10,20 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-echo "==> 1/5 Installing fail2ban, ufw, and unattended-upgrades"
+TARGET_USER="${SUDO_USER:-azureuser}"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 || true)"
+if [ -z "$TARGET_HOME" ] || [ ! -s "${TARGET_HOME}/.ssh/authorized_keys" ]; then
+  echo "Refusing to disable SSH passwords: ${TARGET_HOME:-<unknown>}/.ssh/authorized_keys is missing or empty." >&2
+  exit 1
+fi
+
+echo "==> 1/5 Installing fail2ban, python3-systemd, ufw, and unattended-upgrades"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq fail2ban ufw unattended-upgrades
+apt-get install -y -qq fail2ban python3-systemd ufw unattended-upgrades
 
-echo "==> 2/5 Hardening SSH daemon (key-only, no root login)"
-cat > /etc/ssh/sshd_config.d/99-hardening.conf <<'EOF'
+echo "==> 2/5 Hardening SSH daemon (01-hardening.conf wins over 50-cloud-init.conf)"
+cat > /etc/ssh/sshd_config.d/01-hardening.conf <<'EOF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
@@ -35,11 +42,12 @@ ufw allow 80/tcp comment "HTTP"
 ufw allow 443/tcp comment "HTTPS"
 ufw --force enable
 
-echo "==> 4/5 Configuring fail2ban for SSH"
+echo "==> 4/5 Configuring fail2ban for SSH (systemd journal backend)"
 cat > /etc/fail2ban/jail.local <<'EOF'
 [sshd]
 enabled = true
 port = ssh
+backend = systemd
 maxretry = 5
 findtime = 10m
 bantime = 1h

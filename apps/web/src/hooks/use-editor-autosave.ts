@@ -7,24 +7,30 @@ export type SaveStatus = "idle" | "saving" | "saved";
 export function useEditorAutosave(
   content: string,
   setContent: (content: string) => void,
+  enabled = true,
 ) {
   const initialized = useRef(false);
+  const skipNextSave = useRef(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
 
-  // Restore saved draft only once on mount (prevents restoring when user clears editor).
+  // Restore saved draft only once on mount when enabled (never touch localStorage in edit mode).
   useEffect(() => {
-    if (initialized.current) return;
+    if (!enabled || initialized.current) return;
     initialized.current = true;
     const saved = localStorage.getItem(DRAFT_KEY);
     if (saved) {
       setContent(saved);
       setSaveStatus("saved");
     }
-  }, [setContent]);
+  }, [enabled, setContent]);
 
   // Debounced persist; clearing the editor removes the draft.
   useEffect(() => {
-    if (!initialized.current) return;
+    if (!enabled || !initialized.current) return;
+    if (skipNextSave.current) {
+      skipNextSave.current = false;
+      return;
+    }
     if (!content) {
       localStorage.removeItem(DRAFT_KEY);
       setSaveStatus("idle");
@@ -38,7 +44,7 @@ export function useEditorAutosave(
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [content]);
+  }, [enabled, content]);
 
   const clearDraft = () => {
     localStorage.removeItem(DRAFT_KEY);

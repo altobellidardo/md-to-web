@@ -90,16 +90,10 @@ export function HomeEditor({
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const syncLock = useRef<"editor" | "preview" | null>(null);
 
-  // Only autosave to localStorage when creating a new post (never overwrite draft while editing).
-  const draftSetter = useCallback(
-    (value: string) => {
-      if (!isEditing) setContent(value);
-    },
-    [isEditing],
-  );
   const { clearDraft, saveStatus } = useEditorAutosave(
-    isEditing ? "" : content,
-    draftSetter,
+    content,
+    setContent,
+    !isEditing,
   );
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
@@ -279,7 +273,8 @@ export function HomeEditor({
             slug: slug.trim(),
           });
         if (error || !data || !("id" in data)) {
-          toast.error("Failed to save changes.");
+          const val = (error as { value?: { error?: string } } | null)?.value;
+          toast.error(val?.error || "Failed to save changes.");
           return;
         }
         setShowPublishModal(false);
@@ -291,11 +286,12 @@ export function HomeEditor({
       const { data, error } = await api.api.posts.post({
         content,
         title: title.trim() || undefined,
-        slug: slug.trim() || undefined,
+        slug: slug.trim(),
       });
 
       if (error || !data || !("id" in data)) {
-        toast.error("Failed to publish post. Please try again.");
+        const val = (error as { value?: { error?: string } } | null)?.value;
+        toast.error(val?.error || "Failed to publish post. Please try again.");
         return;
       }
 
@@ -313,9 +309,14 @@ export function HomeEditor({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (!file.name.endsWith(".md") && !file.name.endsWith(".txt")) {
       toast.error("Please select a .md or .txt file");
+      return;
+    }
+    if (file.size > 100_000) {
+      toast.error("File is too large (max 100 KB)");
       return;
     }
     const reader = new FileReader();
@@ -332,10 +333,14 @@ export function HomeEditor({
   };
 
   const handleCopy = async (url: string) => {
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    toast.success("Link copied to clipboard");
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Link copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy link automatically");
+    }
   };
 
   if (savedPost) {

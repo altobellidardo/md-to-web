@@ -10,10 +10,13 @@ RUN bun install --frozen-lockfile --production
 COPY apps/api/src ./apps/api/src
 COPY apps/api/tsconfig.json ./apps/api/tsconfig.json
 
+RUN mkdir -p /data && chown -R bun:bun /data /app
+
 ENV NODE_ENV=production
 ENV PORT=3001
 ENV DATABASE_PATH=/data/md-to-web.db
 
+USER bun
 VOLUME ["/data"]
 EXPOSE 3001
 

@@ -3,15 +3,21 @@ import { count, desc, eq, or } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { auth } from "./auth.ts";
 import { db } from "./db/index.ts";
-import { post, user as userTable } from "./db/schema.ts";
+import {
+  passkey as passkeyTable,
+  post,
+  user as userTable,
+} from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
-import { createPendingSignup, prunePendingSignups } from "./signup-store.ts";
 import { isSignupAllowed } from "./signup-policy.ts";
+import { createPendingSignup, prunePendingSignups } from "./signup-store.ts";
 
 const VERSION = "0.2.0";
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const SIGNUP_RATE_LIMIT_MAX = 5;
+const CLI_AUTH_INIT_RATE_LIMIT_MAX = 10;
+const MAX_MAP_ENTRIES = 10_000;
 const CLI_AUTH_TTL_MS = 5 * 60_000;
 
 const rateLimitMap = new Map<string, number[]>();
@@ -60,6 +66,12 @@ function slugify(value: string): string {
 
 function checkRateLimit(key: string, maxRequests: number): boolean {
   const now = Date.now();
+  if (rateLimitMap.size >= MAX_MAP_ENTRIES && !rateLimitMap.has(key)) {
+    pruneStores();
+    if (rateLimitMap.size >= MAX_MAP_ENTRIES) {
+      return false;
+    }
+  }
   const recent = (rateLimitMap.get(key) ?? []).filter(
     (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
   );
@@ -77,22 +89,61 @@ async function resolveUniqueSlug(
 ): Promise<string | null> {
   const base = slugify(desired);
   if (!base) return null;
-  const [existing] = await db
-    .select({ id: post.id })
-    .from(post)
-    .where(eq(post.slug, base))
-    .limit(1);
-  if (!existing || existing.id === excludeId) return base;
-  return `${base}-${crypto.randomUUID().slice(0, 4)}`;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate =
+      attempt === 0 ? base : `${base}-${crypto.randomUUID().slice(0, 6)}`;
+    const [existing] = await db
+      .select({ id: post.id })
+      .from(post)
+      .where(or(eq(post.slug, candidate), eq(post.id, candidate)))
+      .limit(1);
+    if (!existing || existing.id === excludeId) {
+      return candidate;
+    }
+  }
+
+  return `${base}-${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`;
 }
 
+// Prefer proxy-overwritten X-Real-IP / CF-Connecting-IP; fall back to rightmost X-Forwarded-For.
 function getClientIp(headers: Headers): string {
+  const cfIp = headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return headers.get("x-real-ip")?.trim() || "local";
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1] ?? "local";
+  }
+  return "local";
 }
 
 export const app = new Elysia()
+  .onError(({ code, error, set }) => {
+    if (code === "VALIDATION") {
+      set.status = 400;
+      return { error: "Invalid request payload" };
+    }
+    if (code === "NOT_FOUND") {
+      set.status = 404;
+      return { error: "Not found" };
+    }
+    console.error("API error:", error);
+    set.status = 500;
+    return {
+      error:
+        env.nodeEnv === "production"
+          ? "Internal server error"
+          : error instanceof Error
+            ? error.message
+            : "Internal server error",
+    };
+  })
   .use(
     cors({
       origin: allowedOrigins,
@@ -140,13 +191,29 @@ export const app = new Elysia()
         .where(eq(userTable.email, email))
         .limit(1);
       if (existing) {
-        set.status = 409;
-        return {
-          error:
-            "An account with this email already exists. Sign in with your passkey.",
-        };
+        const [existingPasskey] = await db
+          .select({ id: passkeyTable.id })
+          .from(passkeyTable)
+          .where(eq(passkeyTable.userId, existing.id))
+          .limit(1);
+        if (existingPasskey) {
+          set.status = 409;
+          return {
+            error:
+              "An account with this email already exists. Sign in with your passkey.",
+          };
+        }
+        // Safe reuse: user cancelled WebAuthn before registering a passkey.
+        await db
+          .update(userTable)
+          .set({ name, updatedAt: new Date() })
+          .where(eq(userTable.id, existing.id));
       }
       const context = createPendingSignup(name, email);
+      if (!context) {
+        set.status = 429;
+        return { error: "Server busy. Please try again in a minute." };
+      }
       return { context };
     },
     {
@@ -194,7 +261,19 @@ export const app = new Elysia()
       }),
     },
   )
-  .post("/api/cli-auth/init", () => {
+  .post("/api/cli-auth/init", ({ request: { headers }, set }) => {
+    const ip = getClientIp(headers);
+    if (!checkRateLimit(`cli-init:${ip}`, CLI_AUTH_INIT_RATE_LIMIT_MAX)) {
+      set.status = 429;
+      return { error: "Too many login attempts. Please wait a minute." };
+    }
+    if (cliAuthMap.size >= MAX_MAP_ENTRIES) {
+      pruneStores();
+      if (cliAuthMap.size >= MAX_MAP_ENTRIES) {
+        set.status = 429;
+        return { error: "Server busy. Please try again in a minute." };
+      }
+    }
     const code = crypto.randomUUID();
     cliAuthMap.set(code, {
       token: null,
@@ -229,7 +308,7 @@ export const app = new Elysia()
   )
   .post(
     "/api/cli-auth/confirm",
-    ({ body: { code }, request: { headers }, session, set }) => {
+    ({ body: { code }, request: { headers }, set }) => {
       const entry = cliAuthMap.get(code);
       if (!entry) {
         set.status = 404;
@@ -240,13 +319,15 @@ export const app = new Elysia()
         set.status = 404;
         return { error: "Code expired" };
       }
-      // Forward the exact signed session cookie (handles both HTTP and __Secure- HTTPS cookies).
       const cookieHeader = headers.get("cookie") ?? "";
       const match = cookieHeader.match(
         /(?:__Secure-)?better-auth\.session_token=[^;\s]+/,
       );
-      const token = match ? match[0] : session.token;
-      cliAuthMap.set(code, { ...entry, token });
+      if (!match) {
+        set.status = 401;
+        return { error: "Missing signed session cookie" };
+      }
+      cliAuthMap.set(code, { ...entry, token: match[0] });
       return { success: true };
     },
     {
@@ -280,12 +361,12 @@ export const app = new Elysia()
   .get(
     "/api/posts",
     async ({ user }) => {
+      // Omit full content from list endpoint to keep dashboard & CLI fast and low-RAM.
       return db
         .select({
           id: post.id,
           slug: post.slug,
           title: post.title,
-          content: post.content,
           userId: post.userId,
           createdAt: post.createdAt,
           updatedAt: post.updatedAt,
@@ -307,8 +388,16 @@ export const app = new Elysia()
       }
 
       const nowDate = new Date();
-      const rawSlug = body.slug?.trim() || body.title?.trim() || "";
-      const slug = rawSlug ? await resolveUniqueSlug(rawSlug) : null;
+      // Distinguish explicit empty string "" (use generated ID) from undefined (derive from title).
+      const slug =
+        body.slug === ""
+          ? null
+          : body.slug !== undefined
+            ? await resolveUniqueSlug(body.slug)
+            : body.title?.trim()
+              ? await resolveUniqueSlug(body.title)
+              : null;
+
       const [created] = await db
         .insert(post)
         .values({
@@ -337,6 +426,12 @@ export const app = new Elysia()
   .patch(
     "/api/posts/:id",
     async ({ params: { id }, body, user, set }) => {
+      if (
+        !checkRateLimit(`post-patch:${user.id}`, RATE_LIMIT_MAX_REQUESTS * 2)
+      ) {
+        set.status = 429;
+        return { error: "Too many requests. Please wait a minute." };
+      }
       const [existing] = await db
         .select({ id: post.id, userId: post.userId })
         .from(post)
@@ -389,7 +484,7 @@ export const app = new Elysia()
       const [existing] = await db
         .select({ id: post.id, userId: post.userId })
         .from(post)
-        .where(eq(post.id, id))
+        .where(or(eq(post.id, id), eq(post.slug, id)))
         .limit(1);
 
       if (!existing) {
@@ -401,7 +496,7 @@ export const app = new Elysia()
         return { error: "Unauthorized: You don't own this post" };
       }
 
-      await db.delete(post).where(eq(post.id, id));
+      await db.delete(post).where(eq(post.id, existing.id));
       return { success: true };
     },
     {

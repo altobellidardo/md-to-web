@@ -13,7 +13,9 @@ export interface ServerStatus {
 
 export async function getServerStatus(): Promise<ServerStatus> {
   try {
-    const res = await fetch(`${getServerApiUrl()}/api/status`);
+    const res = await fetch(`${getServerApiUrl()}/api/status`, {
+      signal: AbortSignal.timeout(5000),
+    });
     if (!res.ok) return { allowSignup: true, postCount: 0 };
     const data = (await res.json()) as {
       allowSignup?: boolean;
@@ -40,6 +42,7 @@ export async function getServerSession(
   try {
     const res = await fetch(`${getServerApiUrl()}/api/auth/get-session`, {
       headers: { Cookie: cookieHeader },
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { user?: SessionUser } | null;

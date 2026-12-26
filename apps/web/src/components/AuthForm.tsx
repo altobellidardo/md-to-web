@@ -29,7 +29,24 @@ export function AuthForm({
 
   const redirectNext = () => {
     const params = new URLSearchParams(window.location.search);
-    window.location.href = params.get("next") || "/";
+    const raw = params.get("next") ?? "";
+    // Only allow safe same-origin relative paths (block javascript:, //, /\ and external URLs).
+    if (
+      raw.startsWith("/") &&
+      !raw.startsWith("//") &&
+      !raw.startsWith("/\\")
+    ) {
+      try {
+        const parsed = new URL(raw, window.location.origin);
+        if (parsed.origin === window.location.origin) {
+          window.location.href = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+          return;
+        }
+      } catch {
+        // fall through to "/"
+      }
+    }
+    window.location.href = "/";
   };
 
   const handlePasskeySignIn = async () => {

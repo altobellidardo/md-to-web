@@ -21,11 +21,16 @@ let posts: Array<{
   title: string | null;
   createdAt: string;
 }> = [];
-const res = await fetch(`${getServerApiUrl()}/api/posts`, {
-  headers: cookie ? { Cookie: cookie } : undefined,
-});
-if (res.ok) {
-  posts = await res.json();
+try {
+  const res = await fetch(`${getServerApiUrl()}/api/posts`, {
+    headers: cookie ? { Cookie: cookie } : undefined,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.ok) {
+    posts = await res.json();
+  }
+} catch {
+  // Show empty dashboard gracefully if API is temporarily unreachable
 }
 ---
 

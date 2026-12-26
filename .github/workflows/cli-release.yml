@@ -7,23 +7,28 @@ on:
     paths:
       - "apps/cli/**"
       - "apps/api/src/index.ts"
+      - "package.json"
+      - "bun.lock"
       - ".github/workflows/cli-release.yml"
     tags:
       - "v*"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-cli:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
+      - run: bun run verify
 
       - name: Cross-compile standalone binaries
         run: |
@@ -32,6 +37,8 @@ jobs:
           bun build --compile --target=bun-linux-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-linux-arm64
           bun build --compile --target=bun-darwin-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-darwin-arm64
           bun build --compile --target=bun-windows-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-windows-x64.exe
+          ./dist-cli/md-to-web-linux-x64 --version
+          (cd dist-cli && sha256sum md-to-web-* > SHA256SUMS.txt)
           ls -lh dist-cli
 
       - name: Determine release tag

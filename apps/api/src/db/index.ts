@@ -101,9 +101,9 @@ const postColumns = sqlite.query('PRAGMA table_info("post")').all() as Array<{
 }>;
 if (!postColumns.some((c) => c.name === "slug")) {
   sqlite.exec('ALTER TABLE "post" ADD COLUMN "slug" TEXT;');
+  sqlite.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS "idx_post_slug" ON "post"("slug");',
+  );
 }
-sqlite.exec(
-  'CREATE UNIQUE INDEX IF NOT EXISTS "idx_post_slug" ON "post"("slug");',
-);
 
 export const db = drizzle(sqlite, { schema });

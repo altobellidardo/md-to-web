@@ -5,9 +5,17 @@ export interface PendingSignup {
 }
 
 const SIGNUP_TTL_MS = 5 * 60_000;
+const MAX_PENDING_SIGNUPS = 2_000;
 const pendingSignups = new Map<string, PendingSignup>();
 
-export function createPendingSignup(name: string, email: string): string {
+export function createPendingSignup(
+  name: string,
+  email: string,
+): string | null {
+  prunePendingSignups();
+  if (pendingSignups.size >= MAX_PENDING_SIGNUPS) {
+    return null;
+  }
   const token = crypto.randomUUID();
   pendingSignups.set(token, {
     name: name.trim(),

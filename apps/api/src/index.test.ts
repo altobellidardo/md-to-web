@@ -7,8 +7,11 @@ process.env.BETTER_AUTH_SECRET = "test-secret-for-unit-tests-at-least-32-chars";
 
 const { app } = await import("./index.ts");
 const { db } = await import("./db/index.ts");
-const { session: sessionTable, user: userTable } =
-  await import("./db/schema.ts");
+const {
+  passkey: passkeyTable,
+  session: sessionTable,
+  user: userTable,
+} = await import("./db/schema.ts");
 
 let sessionCookie = "";
 let postId = "";
@@ -26,6 +29,18 @@ describe("md-to-web API", () => {
       emailVerified: false,
       createdAt: now,
       updatedAt: now,
+    });
+
+    await db.insert(passkeyTable).values({
+      id: crypto.randomUUID(),
+      name: "Test Passkey",
+      publicKey: "test-public-key",
+      userId,
+      credentialID: crypto.randomUUID(),
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+      createdAt: now,
     });
 
     await db.insert(sessionTable).values({

@@ -1,12 +1,6 @@
 #!/usr/bin/env bun
 import { spawn } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as p from "@clack/prompts";
@@ -27,15 +21,27 @@ interface Config {
 }
 
 function normalizeUrl(url: string): string {
-  return url
+  const trimmed = url
     .trim()
     .replace(/\/+$/, "")
     .replace(/\/api$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid URL: ${url}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(
+      `URL must use http:// or https:// (got ${parsed.protocol})`,
+    );
+  }
+  return parsed.origin + parsed.pathname.replace(/\/+$/, "");
 }
 
 function loadConfig(): Config {
   if (!existsSync(CONFIG_DIR)) {
-    mkdirSync(CONFIG_DIR, { recursive: true });
+    mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
   }
   if (!existsSync(CONFIG_FILE)) {
     const initial: Config = {
@@ -45,20 +51,28 @@ function loadConfig(): Config {
     saveConfig(initial);
     return initial;
   }
-  const raw = JSON.parse(readFileSync(CONFIG_FILE, "utf-8")) as Partial<Config>;
-  return {
-    apiUrl: normalizeUrl(raw.apiUrl ?? DEFAULT_API_URL),
-    webUrl: normalizeUrl(raw.webUrl ?? raw.apiUrl ?? DEFAULT_WEB_URL),
-    sessionToken: raw.sessionToken,
-  };
+  try {
+    const raw = JSON.parse(
+      readFileSync(CONFIG_FILE, "utf-8"),
+    ) as Partial<Config>;
+    return {
+      apiUrl: normalizeUrl(raw.apiUrl ?? DEFAULT_API_URL),
+      webUrl: normalizeUrl(raw.webUrl ?? raw.apiUrl ?? DEFAULT_WEB_URL),
+      sessionToken: raw.sessionToken,
+    };
+  } catch (err) {
+    throw new Error(
+      `Invalid config file (${CONFIG_FILE}): ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
+    );
+  }
 }
 
 function saveConfig(cfg: Config) {
   if (!existsSync(CONFIG_DIR)) {
-    mkdirSync(CONFIG_DIR, { recursive: true });
+    mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
   }
-  writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
-  chmodSync(CONFIG_FILE, 0o600);
+  writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 }
 
 function createClient(cfg: Config) {
@@ -73,18 +87,35 @@ function createClient(cfg: Config) {
 }
 
 function openBrowser(url: string) {
+  let safeUrl: string;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      p.log.warn(`Open this URL manually: ${url}`);
+      return;
+    }
+    safeUrl = parsed.toString();
+  } catch {
+    p.log.warn(`Open this URL manually: ${url}`);
+    return;
+  }
+
+  // Avoid cmd.exe on Windows to prevent shell metacharacter injection.
   const cmd =
     process.platform === "win32"
-      ? "cmd"
+      ? "rundll32.exe"
       : process.platform === "darwin"
         ? "open"
         : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  const args =
+    process.platform === "win32"
+      ? ["url.dll,FileProtocolHandler", safeUrl]
+      : [safeUrl];
   try {
     const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
     child.unref();
   } catch {
-    p.log.warn(`Open this URL manually: ${url}`);
+    p.log.warn(`Open this URL manually: ${safeUrl}`);
   }
 }
 
@@ -125,28 +156,35 @@ program
   .option("--web-url <url>", "Set the web app base URL")
   .option("--json", "Output JSON")
   .action((opts) => {
-    const cfg = loadConfig();
-    if (opts.url) {
-      const normalized = normalizeUrl(opts.url);
-      cfg.apiUrl = normalized;
-      cfg.webUrl = normalized;
+    try {
+      const cfg = loadConfig();
+      if (opts.url) {
+        const normalized = normalizeUrl(opts.url);
+        cfg.apiUrl = normalized;
+        cfg.webUrl = normalized;
+      }
+      if (opts.apiUrl) cfg.apiUrl = normalizeUrl(opts.apiUrl);
+      if (opts.webUrl) cfg.webUrl = normalizeUrl(opts.webUrl);
+      if (opts.url || opts.apiUrl || opts.webUrl) {
+        saveConfig(cfg);
+      }
+      if (opts.json) {
+        printJson({
+          apiUrl: cfg.apiUrl,
+          webUrl: cfg.webUrl,
+          authenticated: Boolean(cfg.sessionToken),
+        });
+        return;
+      }
+      console.log(`apiUrl: ${cfg.apiUrl}`);
+      console.log(`webUrl: ${cfg.webUrl}`);
+      console.log(`auth:   ${cfg.sessionToken ? "signed in" : "signed out"}`);
+    } catch (err) {
+      const msg = getErrorMessage(err);
+      if (opts.json) printJson({ error: msg });
+      else p.log.error(msg);
+      process.exit(1);
     }
-    if (opts.apiUrl) cfg.apiUrl = normalizeUrl(opts.apiUrl);
-    if (opts.webUrl) cfg.webUrl = normalizeUrl(opts.webUrl);
-    if (opts.url || opts.apiUrl || opts.webUrl) {
-      saveConfig(cfg);
-    }
-    if (opts.json) {
-      printJson({
-        apiUrl: cfg.apiUrl,
-        webUrl: cfg.webUrl,
-        authenticated: Boolean(cfg.sessionToken),
-      });
-      return;
-    }
-    console.log(`apiUrl: ${cfg.apiUrl}`);
-    console.log(`webUrl: ${cfg.webUrl}`);
-    console.log(`auth:   ${cfg.sessionToken ? "signed in" : "signed out"}`);
   });
 
 program
@@ -166,9 +204,9 @@ program
       printJson(data);
       return;
     }
-    p.log.success(
-      `Operational (${cfg.apiUrl}) — v${data?.version ?? "unknown"}`,
-    );
+    const version =
+      data && "version" in data ? String(data.version) : "unknown";
+    p.log.success(`Operational (${cfg.apiUrl}) — v${version}`);
   });
 
 program
@@ -176,6 +214,7 @@ program
   .description("Publish a Markdown file")
   .argument("<file>", "Path to the Markdown file")
   .option("-t, --title <title>", "Optional title (max 100 chars)")
+  .option("-s, --slug <slug>", "Optional custom URL slug (max 80 chars)")
   .option("--json", "Output JSON (non-interactive)")
   .action(async (file, opts) => {
     const cfg = loadConfig();
@@ -202,6 +241,7 @@ program
     const { data, error } = await client.api.posts.post({
       content,
       title: title?.trim() || undefined,
+      ...(opts.slug !== undefined ? { slug: String(opts.slug) } : {}),
     });
 
     if (error || !data || !("id" in data)) {
@@ -211,9 +251,9 @@ program
       process.exit(1);
     }
 
-    const url = `${cfg.webUrl}/post/${data.id}`;
+    const url = `${cfg.webUrl}/post/${data.slug ?? data.id}`;
     if (opts.json) {
-      printJson({ id: data.id, title: data.title, url });
+      printJson({ id: data.id, slug: data.slug, title: data.title, url });
       return;
     }
     p.note(
@@ -225,9 +265,10 @@ program
 program
   .command("update")
   .description("Update an existing published post from a Markdown file")
-  .argument("<id>", "Post ID")
+  .argument("<id>", "Post ID or slug")
   .argument("<file>", "Path to the Markdown file")
   .option("-t, --title <title>", "Updated title")
+  .option("-s, --slug <slug>", "Updated custom URL slug")
   .option("--json", "Output JSON")
   .action(async (id, file, opts) => {
     const cfg = loadConfig();
@@ -241,6 +282,7 @@ program
     const { data, error } = await client.api.posts({ id }).patch({
       content,
       ...(opts.title !== undefined ? { title: opts.title } : {}),
+      ...(opts.slug !== undefined ? { slug: String(opts.slug) } : {}),
     });
     if (error || !data || !("id" in data)) {
       const msg = getErrorMessage(error);
@@ -248,9 +290,9 @@ program
       else p.log.error(`Update failed: ${msg}`);
       process.exit(1);
     }
-    const url = `${cfg.webUrl}/post/${data.id}`;
+    const url = `${cfg.webUrl}/post/${data.slug ?? data.id}`;
     if (opts.json) {
-      printJson({ id: data.id, title: data.title, url });
+      printJson({ id: data.id, slug: data.slug, title: data.title, url });
       return;
     }
     p.log.success(`Updated: ${url}`);
@@ -272,8 +314,9 @@ program
     }
     const items = data.map((post) => ({
       id: post.id,
+      slug: post.slug,
       title: post.title ?? "Untitled",
-      url: `${cfg.webUrl}/post/${post.id}`,
+      url: `${cfg.webUrl}/post/${post.slug ?? post.id}`,
       createdAt: post.createdAt,
     }));
     if (opts.json) {
@@ -290,11 +333,17 @@ program
 program
   .command("delete")
   .description("Delete a published post")
-  .argument("<id>", "Post ID")
+  .argument("<id>", "Post ID or slug")
   .option("-y, --yes", "Skip confirmation prompt")
   .option("--json", "Output JSON")
   .action(async (id, opts) => {
-    if (!opts.yes && !opts.json && process.stdin.isTTY) {
+    if (!opts.yes) {
+      if (opts.json || !process.stdin.isTTY) {
+        const msg = "Pass --yes to confirm deletion in non-interactive mode.";
+        if (opts.json) printJson({ error: msg });
+        else p.log.error(msg);
+        process.exit(1);
+      }
       const confirmed = await p.confirm({
         message: `Delete post ${id}?`,
       });
@@ -331,7 +380,11 @@ program
       process.exit(1);
     }
 
-    const { code } = data;
+    const code = data.code;
+    if (!code) {
+      p.log.error("Failed to start login: missing device code");
+      process.exit(1);
+    }
     const authUrl = `${cfg.webUrl}/auth/cli?code=${encodeURIComponent(code)}`;
     p.note(
       `${pc.dim("Code:")} ${pc.bold(code)}\n${pc.dim("URL: ")} ${authUrl}`,
@@ -345,23 +398,30 @@ program
 
     while (Date.now() < deadline) {
       await Bun.sleep(2000);
-      const poll = await client.api["cli-auth"].poll.get({ query: { code } });
-      if (poll.error) {
-        spinner.stop("Authorization expired or failed");
-        p.log.error(getErrorMessage(poll.error));
-        process.exit(1);
-      }
-      if (
-        poll.data &&
-        "status" in poll.data &&
-        poll.data.status === "authorized" &&
-        "token" in poll.data &&
-        typeof poll.data.token === "string"
-      ) {
-        cfg.sessionToken = poll.data.token;
-        saveConfig(cfg);
-        spinner.stop("Signed in!");
-        return;
+      try {
+        const poll = await client.api["cli-auth"].poll.get({ query: { code } });
+        if (poll.error) {
+          if ((poll.error as { status?: number }).status === 404) {
+            spinner.stop("Authorization expired or failed");
+            p.log.error(getErrorMessage(poll.error));
+            process.exit(1);
+          }
+          continue;
+        }
+        if (
+          poll.data &&
+          "status" in poll.data &&
+          poll.data.status === "authorized" &&
+          "token" in poll.data &&
+          typeof poll.data.token === "string"
+        ) {
+          cfg.sessionToken = poll.data.token;
+          saveConfig(cfg);
+          spinner.stop("Signed in!");
+          return;
+        }
+      } catch {
+        // Retry on transient network hiccups
       }
     }
 
@@ -372,8 +432,21 @@ program
 program
   .command("logout")
   .description("Clear saved CLI session token")
-  .action(() => {
+  .action(async () => {
     const cfg = loadConfig();
+    if (cfg.sessionToken) {
+      try {
+        const cookieHeader = cfg.sessionToken.includes("=")
+          ? cfg.sessionToken
+          : `better-auth.session_token=${cfg.sessionToken}`;
+        await fetch(`${cfg.apiUrl}/api/auth/sign-out`, {
+          method: "POST",
+          headers: { Cookie: cookieHeader },
+        });
+      } catch {
+        // Best-effort remote revocation
+      }
+    }
     delete cfg.sessionToken;
     saveConfig(cfg);
     p.log.success("Signed out.");
