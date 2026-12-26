@@ -40,18 +40,20 @@ export function CliAuthCard({
   };
 
   return (
-    <Card className="glass-card w-full max-w-md mx-auto text-center">
+    <Card className="sheet w-full max-w-md mx-auto text-center">
       <CardHeader className="items-center">
-        <div className="size-12 rounded-2xl bg-primary/15 flex items-center justify-center mb-2">
-          <Terminal className="size-6 text-primary" />
+        <div className="size-11 rounded-lg bg-secondary border border-border flex items-center justify-center mb-2">
+          <Terminal className="size-5 text-primary" aria-hidden="true" />
         </div>
-        <CardTitle className="text-xl">Authorize CLI</CardTitle>
+        <CardTitle className="font-serif text-2xl font-medium">
+          Authorize CLI
+        </CardTitle>
         <CardDescription>
-          Link your terminal session to your md-to-web account.
+          Link your terminal session to your md to web account.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="font-mono text-xs bg-background/60 border border-white/10 rounded-lg py-2 px-3 break-all">
+        <div className="font-mono text-xs bg-background border border-input rounded-md py-2.5 px-3 break-all text-foreground">
           {code || "Missing code"}
         </div>
 
@@ -59,15 +61,15 @@ export function CliAuthCard({
           <a
             href={`/auth/login?next=${encodeURIComponent(`/auth/cli?code=${code}`)}`}
           >
-            <Button className="w-full">Sign in first</Button>
+            <Button className="w-full h-11">Sign in first</Button>
           </a>
         ) : status === "done" ? (
           <p className="text-sm text-primary font-medium">
-            Authorized! You can return to your terminal and close this window.
+            Authorized. You can return to your terminal and close this tab.
           </p>
         ) : (
           <Button
-            className="w-full"
+            className="w-full h-11"
             disabled={!code || status === "loading"}
             onClick={handleConfirm}
           >

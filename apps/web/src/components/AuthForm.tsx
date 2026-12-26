@@ -61,85 +61,100 @@ export function AuthForm({
   };
 
   return (
-    <Card className="glass-card w-full max-w-md mx-auto">
-      <CardHeader>
-        <CardTitle className="text-2xl tracking-tight">
+    <Card className="sheet w-full max-w-md mx-auto">
+      <CardHeader className="space-y-1.5">
+        <CardTitle className="font-serif text-3xl font-medium tracking-tight">
           {isLogin ? "Sign in" : "Create account"}
         </CardTitle>
         <CardDescription>
           {isLogin
-            ? "Sign in to manage and publish Markdown pages."
-            : "Start publishing Markdown from the browser or CLI."}
+            ? "Sign in to publish and manage your Markdown pages."
+            : "Start publishing Markdown from your browser or CLI."}
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>
         <CardContent className="space-y-4">
           {!isLogin && (
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-muted-foreground">
+              <label
+                htmlFor="auth-name"
+                className="text-sm font-medium text-foreground"
+              >
                 Name
               </label>
               <Input
+                id="auth-name"
                 required
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Jane Doe"
+                className="h-11 bg-secondary"
               />
             </div>
           )}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor="auth-email"
+              className="text-sm font-medium text-foreground"
+            >
               Email
             </label>
             <Input
+              id="auth-email"
               required
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
+              className="h-11 bg-secondary"
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">
+            <label
+              htmlFor="auth-password"
+              className="text-sm font-medium text-foreground"
+            >
               Password
             </label>
             <Input
+              id="auth-password"
               required
               type="password"
               minLength={8}
+              autoComplete={isLogin ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="At least 8 characters"
+              className="h-11 bg-secondary"
             />
           </div>
         </CardContent>
-        <CardFooter className="flex flex-col gap-3">
-          <Button type="submit" className="w-full" disabled={loading}>
+        <CardFooter className="flex flex-col gap-3 border-t-0 bg-transparent pt-2">
+          <Button type="submit" className="w-full h-11" disabled={loading}>
             {loading
               ? "Please wait..."
               : isLogin
                 ? "Sign in"
                 : "Create account"}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            {isLogin ? (
-              allowSignup ? (
-                <>
-                  Don&apos;t have an account?{" "}
-                  <a href="/auth/register" className="text-primary underline">
-                    Register
-                  </a>
-                </>
-              ) : null
-            ) : (
-              <>
-                Already have an account?{" "}
-                <a href="/auth/login" className="text-primary underline">
-                  Sign in
-                </a>
-              </>
-            )}
-          </p>
+          {isLogin && allowSignup && (
+            <p className="text-sm text-muted-foreground">
+              New here?{" "}
+              <a href="/auth/register" className="text-primary underline">
+                Create an account
+              </a>
+            </p>
+          )}
+          {!isLogin && (
+            <p className="text-sm text-muted-foreground">
+              Already have an account?{" "}
+              <a href="/auth/login" className="text-primary underline">
+                Sign in
+              </a>
+            </p>
+          )}
         </CardFooter>
       </form>
     </Card>

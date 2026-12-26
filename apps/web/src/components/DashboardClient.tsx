@@ -38,52 +38,57 @@ export function DashboardClient({
 
   if (posts.length === 0) {
     return (
-      <Card className="glass-card p-10 text-center">
-        <p className="text-muted-foreground mb-4">
-          You haven&apos;t published any posts yet.
+      <Card className="sheet p-10 text-center space-y-4">
+        <p className="text-muted-foreground">
+          You haven&apos;t published any pages yet.
         </p>
-        <a href="/">
-          <Button>Create your first post</Button>
-        </a>
+        <div>
+          <a href="/">
+            <Button className="h-10 px-5">Write your first post</Button>
+          </a>
+        </div>
       </Card>
     );
   }
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {posts.map((item) => (
-        <Card
-          key={item.id}
-          className="glass-card flex flex-col justify-between"
-        >
-          <CardHeader>
-            <CardTitle className="truncate text-base">
-              {item.title || "Untitled"}
-            </CardTitle>
-            <p className="text-xs text-muted-foreground font-mono">
-              {new Date(item.createdAt).toLocaleDateString()} · {item.id}
-            </p>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between pt-0">
-            <a href={`/post/${item.id}`}>
-              <Button variant="secondary" size="sm">
-                <ExternalLink className="size-3.5 mr-1.5" />
-                Open
+      {posts.map((item) => {
+        const displayTitle = item.title || "Untitled";
+        return (
+          <Card key={item.id} className="sheet flex flex-col justify-between">
+            <CardHeader>
+              <CardTitle className="truncate font-serif text-xl font-medium">
+                {displayTitle}
+              </CardTitle>
+              <p className="text-xs text-muted-foreground font-mono tabular-nums">
+                {new Date(item.createdAt).toLocaleDateString()} · {item.id}
+              </p>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between pt-0">
+              <a href={`/post/${item.id}`}>
+                <Button variant="secondary" size="sm" className="h-10 px-3.5">
+                  <ExternalLink
+                    className="size-3.5 mr-1.5"
+                    aria-hidden="true"
+                  />
+                  Open
+                </Button>
+              </a>
+              <Button
+                variant="ghost"
+                size="icon"
+                disabled={deletingId === item.id}
+                onClick={() => handleDelete(item.id)}
+                aria-label={`Delete ${displayTitle}`}
+                className="size-10 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
               </Button>
-            </a>
-            <Button
-              variant="ghost"
-              size="icon"
-              disabled={deletingId === item.id}
-              onClick={() => handleDelete(item.id)}
-              title="Delete post"
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          </CardContent>
-        </Card>
-      ))}
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }

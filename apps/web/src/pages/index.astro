@@ -2,17 +2,31 @@
 import { HomeEditor } from '@/components/HomeEditor'
 import { NavBar } from '@/components/NavBar'
 import Layout from '@/layouts/Layout.astro'
-import { getServerSession } from '@/lib/session'
+import { getServerAllowSignup, getServerSession } from '@/lib/session'
 
-const user = await getServerSession(Astro.request.headers.get('cookie'))
+const [user, allowSignup] = await Promise.all([
+  getServerSession(Astro.request.headers.get('cookie')),
+  getServerAllowSignup()
+])
 ---
 
 <Layout>
-  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-8">
-    <NavBar client:load initialUser={user} />
-    <HomeEditor client:load initialUser={user} />
-    <footer class="pt-8 border-t border-white/5 text-center text-xs text-muted-foreground">
-      md to web · publish Markdown from the browser or CLI
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
+    <NavBar client:load initialUser={user} allowSignup={allowSignup} />
+    <main id="main-content" class="flex flex-col gap-6">
+      <div class="space-y-1.5">
+        <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
+          Write Markdown, publish a clean link.
+        </h1>
+        <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
+          Paste or import a <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">.md</code> file, preview it, and share a fast static-feeling page from the web or CLI.
+        </p>
+      </div>
+      <HomeEditor client:load initialUser={user} />
+    </main>
+    <footer class="pt-6 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span>md to web</span>
+      <span>Self-hostable · Bun + Astro + Elysia + SQLite</span>
     </footer>
-  </main>
+  </div>
 </Layout>

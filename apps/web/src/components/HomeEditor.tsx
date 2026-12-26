@@ -8,10 +8,7 @@ import {
   Send,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
-import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
+import { lazy, Suspense, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +17,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useEditorAutosave } from "@/hooks/use-editor-autosave";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 
 interface HomeEditorProps {
   initialUser: { id: string; name: string; email: string } | null;
@@ -36,6 +35,9 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { clearDraft } = useEditorAutosave(content, setContent);
+
+  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const charCount = content.length;
 
   const handlePublish = async () => {
     if (!content.trim()) {
@@ -56,15 +58,15 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
       });
 
       if (error || !data || !("id" in data)) {
-        toast.error("Failed to publish post");
+        toast.error("Failed to publish post. Please try again.");
         return;
       }
 
       clearDraft();
       setCreatedId(data.id);
-      toast.success("Post published!");
+      toast.success("Published!");
     } catch {
-      toast.error("Unexpected error while publishing");
+      toast.error("Could not reach the server while publishing");
     } finally {
       setIsPublishing(false);
     }
@@ -100,40 +102,46 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   if (createdId) {
     const postUrl = `${window.location.origin}/post/${createdId}`;
     return (
-      <Card className="glass-card max-w-xl mx-auto mt-16 p-6 text-center">
-        <CardHeader>
-          <CardTitle className="text-2xl font-semibold tracking-tight uppercase text-primary">
-            Published!
+      <Card className="sheet max-w-xl mx-auto mt-10 p-4 sm:p-6">
+        <CardHeader className="text-center">
+          <CardTitle className="font-serif text-3xl font-medium tracking-tight text-foreground">
+            Your page is live
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          <p className="text-muted-foreground">
-            Your Markdown page is live and ready to share.
+          <p className="text-center text-sm text-muted-foreground">
+            Share this link anywhere. Anyone can read it with zero scripts.
           </p>
-          <div className="flex items-center gap-2 bg-background/60 border border-white/10 rounded-lg p-2">
+          <div className="flex items-center gap-2 bg-background border border-input rounded-lg p-1.5">
+            <label htmlFor="published-url" className="sr-only">
+              Published URL
+            </label>
             <input
+              id="published-url"
               readOnly
               value={postUrl}
-              className="flex-1 bg-transparent text-sm px-2 outline-none text-foreground font-mono"
+              className="flex-1 min-w-0 bg-transparent text-sm px-2 outline-none text-foreground font-mono"
             />
             <Button
-              size="sm"
+              size="icon"
               variant="secondary"
+              aria-label="Copy published URL"
               onClick={() => handleCopy(postUrl)}
             >
               {copied ? (
-                <Check className="size-4" />
+                <Check className="size-4 text-primary" aria-hidden="true" />
               ) : (
-                <Copy className="size-4" />
+                <Copy className="size-4" aria-hidden="true" />
               )}
             </Button>
           </div>
-          <div className="flex justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-3">
             <a href={`/post/${createdId}`}>
-              <Button>View post</Button>
+              <Button className="h-10 px-5">Open page</Button>
             </a>
             <Button
               variant="outline"
+              className="h-10 px-5"
               onClick={() => {
                 setCreatedId(null);
                 setTitle("");
@@ -149,114 +157,160 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   }
 
   return (
-    <div
+    <section
+      aria-label="Markdown editor"
       className={cn(
-        "w-full flex flex-col gap-4 transition-all",
-        isZen && "fixed inset-0 z-50 bg-background p-6",
+        "w-full flex flex-col gap-3",
+        isZen && "fixed inset-0 z-50 bg-background p-4 sm:p-6",
       )}
     >
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        <Input
-          placeholder="Optional title..."
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          maxLength={100}
-          className="sm:max-w-md bg-white/5 border-white/10"
-        />
-        <div className="flex items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".md,.txt,text/markdown,text/plain"
-            className="hidden"
-            onChange={handleFileChange}
+      <div className="sheet rounded-xl overflow-hidden flex flex-col flex-1 min-h-0">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 border-b border-border bg-background/40">
+          <Input
+            id="post-title"
+            aria-label="Post title (optional)"
+            placeholder="Untitled note..."
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={100}
+            className="w-full sm:w-auto sm:flex-1 sm:max-w-sm h-10 bg-secondary border-border text-sm"
           />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fileInputRef.current?.click()}
-            title="Upload .md file"
-          >
-            <Upload className="size-4 mr-1.5" />
-            Import
-          </Button>
-          <Button
-            variant={mode === "write" ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setMode("write")}
-          >
-            <PenLine className="size-4 mr-1.5" />
-            Write
-          </Button>
-          <Button
-            variant={mode === "preview" ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setMode("preview")}
-          >
-            <Eye className="size-4 mr-1.5" />
-            Preview
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setIsZen((v) => !v)}
-            title={isZen ? "Exit zen mode" : "Zen mode"}
-          >
-            {isZen ? (
-              <Minimize2 className="size-4" />
-            ) : (
-              <Maximize2 className="size-4" />
+
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+            <div
+              role="tablist"
+              aria-label="Editor view"
+              className="inline-flex items-center rounded-md bg-background border border-border p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "write"}
+                onClick={() => setMode("write")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  mode === "write"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <PenLine className="size-3.5" aria-hidden="true" />
+                Write
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "preview"}
+                onClick={() => setMode("preview")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  mode === "preview"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Eye className="size-3.5" aria-hidden="true" />
+                Preview
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".md,.txt,text/markdown,text/plain"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-10 px-2.5 text-muted-foreground hover:text-foreground"
+                aria-label="Import markdown file"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="size-4 sm:mr-1.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Import</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-10 text-muted-foreground hover:text-foreground"
+                aria-label={isZen ? "Exit fullscreen" : "Enter fullscreen"}
+                onClick={() => setIsZen((v) => !v)}
+              >
+                {isZen ? (
+                  <Minimize2 className="size-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+              <Button
+                size="sm"
+                className="h-10 px-4 font-medium"
+                onClick={handlePublish}
+                disabled={isPublishing || !content.trim()}
+              >
+                <Send className="size-3.5 mr-1.5" aria-hidden="true" />
+                {isPublishing ? "Publishing..." : "Publish"}
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {/* Editor / Preview body */}
+        {mode === "write" ? (
+          <Textarea
+            id="post-content"
+            aria-label="Markdown content"
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder={"# Hello world\n\nStart writing in Markdown..."}
+            className={cn(
+              "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0",
+              isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
             )}
-          </Button>
-          <Button
-            size="sm"
-            onClick={handlePublish}
-            disabled={isPublishing || !content.trim()}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                handlePublish();
+              }
+            }}
+          />
+        ) : (
+          <div
+            className={cn(
+              "p-6 sm:p-10 overflow-y-auto custom-scrollbar",
+              isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
+            )}
           >
-            <Send className="size-4 mr-1.5" />
-            {isPublishing ? "Publishing..." : "Publish"}
-          </Button>
+            <Suspense
+              fallback={
+                <p className="text-sm text-muted-foreground">
+                  Rendering preview...
+                </p>
+              }
+            >
+              <MarkdownPreview title={title} content={content} />
+            </Suspense>
+          </div>
+        )}
+
+        {/* Quiet status strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-t border-border text-xs text-muted-foreground tabular-nums">
+          <span>
+            {wordCount} {wordCount === 1 ? "word" : "words"} · {charCount} chars
+          </span>
+          <span className="hidden sm:inline">
+            Draft saved locally · Press{" "}
+            <kbd className="font-mono px-1.5 py-0.5 rounded bg-secondary border border-border text-[11px] text-foreground">
+              Ctrl+Enter
+            </kbd>{" "}
+            to publish
+          </span>
         </div>
       </div>
-
-      {mode === "write" ? (
-        <Textarea
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder="# Write your Markdown here..."
-          className={cn(
-            "font-mono text-sm leading-relaxed resize-none bg-white/[0.03] border-white/10 p-5 custom-scrollbar",
-            isZen ? "flex-1 min-h-0" : "min-h-[60vh]",
-          )}
-          onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              handlePublish();
-            }
-          }}
-        />
-      ) : (
-        <article
-          className={cn(
-            "glass-card rounded-xl p-8 overflow-y-auto custom-scrollbar",
-            isZen ? "flex-1 min-h-0" : "min-h-[60vh]",
-          )}
-        >
-          {title && (
-            <h1 className="text-3xl font-semibold tracking-tight mb-6">
-              {title}
-            </h1>
-          )}
-          <div className="prose prose-invert max-w-none prose-a:text-primary">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeSanitize]}
-            >
-              {content || "*Nothing to preview yet.*"}
-            </ReactMarkdown>
-          </div>
-        </article>
-      )}
-    </div>
+    </section>
   );
 }

@@ -3,10 +3,13 @@ import { DashboardClient } from '@/components/DashboardClient'
 import { NavBar } from '@/components/NavBar'
 import Layout from '@/layouts/Layout.astro'
 import { getServerApiUrl } from '@/lib/api'
-import { getServerSession } from '@/lib/session'
+import { getServerAllowSignup, getServerSession } from '@/lib/session'
 
 const cookie = Astro.request.headers.get('cookie')
-const user = await getServerSession(cookie)
+const [user, allowSignup] = await Promise.all([
+  getServerSession(cookie),
+  getServerAllowSignup()
+])
 
 if (!user) {
   return Astro.redirect('/auth/login?next=/dashboard')
@@ -22,12 +25,21 @@ if (res.ok) {
 ---
 
 <Layout title="Dashboard — md to web">
-  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-8">
-    <NavBar client:load initialUser={user} />
-    <div class="flex items-center justify-between">
-      <h1 class="text-3xl font-semibold tracking-tight">Your posts</h1>
-      <a href="/" class="text-sm text-primary hover:underline">New post</a>
-    </div>
-    <DashboardClient client:load initialPosts={posts} />
-  </main>
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-8">
+    <NavBar client:load initialUser={user} allowSignup={allowSignup} />
+    <main id="main-content" class="flex flex-col gap-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight">
+          Your published pages
+        </h1>
+        <a
+          href="/"
+          class="inline-flex items-center h-10 px-4 rounded-md bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
+        >
+          New post
+        </a>
+      </div>
+      <DashboardClient client:load initialPosts={posts} />
+    </main>
+  </div>
 </Layout>

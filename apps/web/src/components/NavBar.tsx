@@ -1,4 +1,4 @@
-import { LogOut, User as UserIcon, Zap } from "lucide-react";
+import { LogOut, User as UserIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -54,71 +54,74 @@ export function NavBar({
   };
 
   return (
-    <nav className="flex w-full items-center justify-between py-4 border-b border-white/5">
-      <a href="/" className="flex items-center gap-4 group">
-        <div className="relative">
-          <div className="absolute -inset-2 bg-gradient-to-br from-primary/40 to-secondary/40 rounded-2xl blur-lg opacity-40 group-hover:opacity-60 transition duration-500" />
-          <div className="relative size-10 bg-gradient-to-br from-[#ffb4a7] to-[#e06f5d] rounded-xl flex items-center justify-center shadow-xl rotate-3 group-hover:rotate-0 transition-transform duration-500">
-            <Zap className="size-5 text-[#611108] fill-[#611108]/20" />
-          </div>
-        </div>
-        <span className="text-lg font-semibold tracking-tighter text-foreground uppercase italic">
-          md to web
-        </span>
-      </a>
+    <header className="w-full border-b border-border">
+      <nav
+        aria-label="Primary navigation"
+        className="flex w-full items-center justify-between gap-4 py-4"
+      >
+        <a
+          href="/"
+          className="inline-flex items-center gap-2.5 text-foreground hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex size-8 items-center justify-center rounded-md bg-secondary border border-input font-mono text-xs font-medium text-primary"
+          >
+            md
+          </span>
+          <span className="font-serif text-xl font-medium tracking-tight">
+            md to web
+          </span>
+        </a>
 
-      <div className="flex items-center gap-3">
-        {user ? (
-          <>
-            <a href="/dashboard">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary"
-              >
-                Dashboard
-              </Button>
-            </a>
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-white/5 rounded-lg border border-white/10">
-              <UserIcon className="size-3.5 text-primary" />
-              <span className="text-xs font-medium text-muted-foreground">
-                {user.name}
-              </span>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleLogout}
-              className="text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary"
-            >
-              <LogOut className="size-4 mr-1.5" />
-              Logout
-            </Button>
-          </>
-        ) : (
-          <>
-            <a href="/auth/login">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-xs font-bold uppercase tracking-widest text-muted-foreground hover:text-primary"
-              >
-                Login
-              </Button>
-            </a>
-            {canSignup && (
-              <a href="/auth/register">
-                <Button
-                  size="sm"
-                  className="text-xs font-bold uppercase tracking-widest rounded-lg"
-                >
-                  Register
+        <div className="flex items-center gap-2 sm:gap-3">
+          {user ? (
+            <>
+              <a href="/dashboard">
+                <Button variant="ghost" size="sm" className="h-10 px-3">
+                  Dashboard
                 </Button>
               </a>
-            )}
-          </>
-        )}
-      </div>
-    </nav>
+              <div className="hidden sm:flex items-center gap-2 px-3 h-10 rounded-md bg-secondary border border-border text-sm text-muted-foreground">
+                <UserIcon
+                  className="size-3.5 text-primary"
+                  aria-hidden="true"
+                />
+                <span className="max-w-[160px] truncate">{user.name}</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleLogout}
+                className="h-10 px-3 text-muted-foreground hover:text-foreground"
+              >
+                <LogOut className="size-4 sm:mr-1.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Logout</span>
+                <span className="sr-only sm:hidden">Logout</span>
+              </Button>
+            </>
+          ) : (
+            <>
+              <a href="/auth/login">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-10 px-3 text-muted-foreground hover:text-foreground"
+                >
+                  Sign in
+                </Button>
+              </a>
+              {canSignup && (
+                <a href="/auth/register">
+                  <Button variant="outline" size="sm" className="h-10 px-3.5">
+                    Create account
+                  </Button>
+                </a>
+              )}
+            </>
+          )}
+        </div>
+      </nav>
+    </header>
   );
 }

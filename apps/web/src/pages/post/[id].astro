@@ -5,10 +5,13 @@ import remarkGfm from 'remark-gfm'
 import { NavBar } from '@/components/NavBar'
 import Layout from '@/layouts/Layout.astro'
 import { getServerApiUrl } from '@/lib/api'
-import { getServerSession } from '@/lib/session'
+import { getServerAllowSignup, getServerSession } from '@/lib/session'
 
 const { id } = Astro.params
-const user = await getServerSession(Astro.request.headers.get('cookie'))
+const [user, allowSignup] = await Promise.all([
+  getServerSession(Astro.request.headers.get('cookie')),
+  getServerAllowSignup()
+])
 
 let post: {
   id: string
@@ -38,43 +41,51 @@ const pageTitle = post?.title
     : 'Not found — md to web'
 ---
 
-<Layout title={pageTitle} description={excerpt} ogTitle={post?.title ?? 'md to web'} ogDescription={excerpt}>
-  <main class="max-w-4xl mx-auto px-6 pb-20 flex flex-col gap-8">
-    <NavBar client:load initialUser={user} />
-    {
-      post ? (
-        <article class="glass-card rounded-3xl p-8 lg:p-14 shadow-2xl">
-          {post.title && (
-            <header class="mb-10">
-              <h1 class="text-4xl lg:text-5xl font-semibold tracking-tight text-foreground mb-4">
-                {post.title}
-              </h1>
-              <p class="text-xs font-mono text-muted-foreground">
-                {new Date(post.createdAt).toLocaleDateString()} · {post.id}
-              </p>
-              <div class="h-1 w-20 bg-primary/40 rounded-full mt-4" />
-            </header>
-          )}
-          <div class="prose prose-invert max-w-none prose-a:text-primary prose-pre:bg-background/70 prose-pre:border prose-pre:border-white/10">
-            <ReactMarkdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeSanitize]}
-            >
-              {post.content}
-            </ReactMarkdown>
+<Layout
+  title={pageTitle}
+  description={excerpt}
+  ogTitle={post?.title ?? 'md to web'}
+  ogDescription={excerpt}
+>
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-8">
+    <NavBar client:load initialUser={user} allowSignup={allowSignup} />
+    <main id="main-content">
+      {
+        post ? (
+          <article class="sheet rounded-2xl p-6 sm:p-12 lg:p-14">
+            <div class="max-w-[70ch] mx-auto">
+              {post.title && (
+                <header class="mb-10 pb-6 border-b border-border">
+                  <h1 class="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-foreground mb-3 text-balance">
+                    {post.title}
+                  </h1>
+                  <p class="text-xs font-mono text-muted-foreground tabular-nums">
+                    {new Date(post.createdAt).toLocaleDateString()} · {post.id}
+                  </p>
+                </header>
+              )}
+              <div class="prose prose-invert prose-editorial max-w-none">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  rehypePlugins={[rehypeSanitize]}
+                >
+                  {post.content}
+                </ReactMarkdown>
+              </div>
+            </div>
+          </article>
+        ) : (
+          <div class="sheet rounded-2xl p-12 text-center space-y-4">
+            <h1 class="font-serif text-3xl font-medium">Post not found</h1>
+            <p class="text-sm text-muted-foreground">
+              This page does not exist or has been deleted.
+            </p>
+            <a href="/" class="inline-block text-primary underline text-sm">
+              Back to editor
+            </a>
           </div>
-        </article>
-      ) : (
-        <div class="glass-card rounded-2xl p-12 text-center space-y-4">
-          <h1 class="text-2xl font-semibold">Post not found</h1>
-          <p class="text-muted-foreground">
-            This page does not exist or has been deleted.
-          </p>
-          <a href="/" class="inline-block text-primary underline text-sm">
-            Back to editor
-          </a>
-        </div>
-      )
-    }
-  </main>
+        )
+      }
+    </main>
+  </div>
 </Layout>
