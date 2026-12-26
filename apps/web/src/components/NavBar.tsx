@@ -75,6 +75,15 @@ export function NavBar({
         </a>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <a href="/cli">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-10 px-3 text-muted-foreground hover:text-foreground"
+            >
+              CLI
+            </Button>
+          </a>
           {user ? (
             <>
               <a href="/dashboard">

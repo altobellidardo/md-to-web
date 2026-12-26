@@ -1,0 +1,79 @@
+---
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerSession, getServerStatus } from "@/lib/session";
+
+const [user, status] = await Promise.all([
+  getServerSession(Astro.request.headers.get("cookie")),
+  getServerStatus(),
+]);
+const origin = Astro.url.origin;
+const releaseBase =
+  "https://github.com/altobellidardo/md-to-web/releases/download/cli-latest";
+---
+
+<Layout
+  title="CLI — md to web"
+  description="Install the standalone md-to-web CLI and publish Markdown straight from your terminal."
+>
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-10">
+    <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
+    <main id="main-content" class="flex flex-col gap-8">
+      <header class="space-y-2 animate-enter">
+        <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
+          Publish from the terminal
+        </h1>
+        <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
+          Download a standalone binary — no repo clone, no Bun or Node required. Browse all builds on{" "}
+          <a
+            href="https://github.com/altobellidardo/md-to-web/releases/tag/cli-latest"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary underline"
+          >
+            GitHub Releases
+          </a>.
+        </p>
+      </header>
+
+      <section class="sheet rounded-xl p-5 sm:p-7 space-y-5 animate-enter-delayed">
+        <h2 class="font-serif text-2xl font-medium tracking-tight text-foreground">
+          Install
+        </h2>
+
+        <div class="space-y-2.5">
+          <p class="text-xs font-medium text-muted-foreground">macOS / Linux</p>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`curl -fsSL ${releaseBase}/md-to-web-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') -o /usr/local/bin/md-to-web && chmod +x /usr/local/bin/md-to-web`}</code></pre>
+        </div>
+
+        <div class="space-y-2.5">
+          <p class="text-xs font-medium text-muted-foreground">Windows (PowerShell)</p>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`irm ${releaseBase}/md-to-web-windows-x64.exe -OutFile md-to-web.exe`}</code></pre>
+        </div>
+      </section>
+
+      <section class="sheet rounded-xl p-5 sm:p-7 space-y-4 animate-enter-delayed">
+        <h2 class="font-serif text-2xl font-medium tracking-tight text-foreground">
+          Connect &amp; publish
+        </h2>
+        <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`md-to-web config --url ${origin}
+md-to-web login
+md-to-web deploy README.md --title "My Notes"`}</code></pre>
+      </section>
+
+      <section class="sheet rounded-xl p-5 sm:p-7 space-y-4 animate-enter-delayed">
+        <h2 class="font-serif text-2xl font-medium tracking-tight text-foreground">
+          Common commands
+        </h2>
+        <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`md-to-web status
+md-to-web list
+md-to-web update <post-id> notes.md
+md-to-web delete <post-id> --yes
+md-to-web --help`}</code></pre>
+        <p class="text-xs text-muted-foreground">
+          All commands (except <code class="font-mono text-foreground">login</code>) support <code class="font-mono text-foreground">--json</code> for scripts and automation.
+        </p>
+      </section>
+    </main>
+  </div>
+</Layout>

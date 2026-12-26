@@ -8,67 +8,21 @@ const [user, status] = await Promise.all([
   getServerSession(Astro.request.headers.get("cookie")),
   getServerStatus(),
 ]);
-const origin = Astro.url.origin;
-const releaseBase =
-  "https://github.com/altobellidardo/md-to-web/releases/download/cli-latest";
 ---
 
 <Layout>
   <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
     <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
-    <main id="main-content" class="flex flex-col gap-8">
+    <main id="main-content" class="flex flex-col gap-6">
       <div class="space-y-1.5 animate-enter">
         <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
           Write Markdown, publish a clean link.
         </h1>
         <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
-          Paste or import a <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">.md</code> file, preview it, and share a fast standalone page from the web or CLI.
+          Paste or import a <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">.md</code> file, preview it, and share a fast standalone page from the web or <a href="/cli" class="text-primary underline">CLI</a>.
         </p>
       </div>
       <HomeEditor client:load initialUser={user} />
-
-      <section
-        aria-labelledby="cli-heading"
-        class="sheet rounded-xl p-5 sm:p-7 space-y-5 animate-enter-delayed"
-      >
-        <div class="space-y-1">
-          <h2 id="cli-heading" class="font-serif text-2xl font-medium tracking-tight text-foreground">
-            Install the CLI
-          </h2>
-          <p class="text-sm text-muted-foreground">
-            Standalone binary — no cloning, no Bun or Node required. Or download from{" "}
-            <a
-              href="https://github.com/altobellidardo/md-to-web/releases/tag/cli-latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary underline"
-            >
-              GitHub Releases
-            </a>.
-          </p>
-        </div>
-
-        <div class="space-y-3">
-          <p class="text-xs font-medium text-muted-foreground">macOS / Linux</p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`curl -fsSL ${releaseBase}/md-to-web-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') -o /usr/local/bin/md-to-web && chmod +x /usr/local/bin/md-to-web`}</code></pre>
-        </div>
-
-        <div class="space-y-3">
-          <p class="text-xs font-medium text-muted-foreground">Windows (PowerShell)</p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`irm ${releaseBase}/md-to-web-windows-x64.exe -OutFile md-to-web.exe`}</code></pre>
-        </div>
-
-        <div class="space-y-3">
-          <p class="text-xs font-medium text-muted-foreground">Connect &amp; publish</p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`md-to-web config --url ${origin}
-md-to-web login
-md-to-web deploy README.md --title "My Notes"`}</code></pre>
-        </div>
-
-        <p class="text-xs text-muted-foreground">
-          Run <code class="font-mono px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">md-to-web --help</code> for <code class="font-mono text-foreground">list</code>, <code class="font-mono text-foreground">update</code>, <code class="font-mono text-foreground">delete</code>, and <code class="font-mono text-foreground">--json</code> flags.
-        </p>
-      </section>
     </main>
     <footer class="pt-6 border-t border-border text-center text-xs text-muted-foreground tabular-nums">
       <span id="live-post-count" data-count={status.postCount}>
