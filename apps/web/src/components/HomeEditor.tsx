@@ -9,7 +9,15 @@ import {
   Send,
   Upload,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,14 +51,39 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
 
+  const toggleZen = useCallback((next?: boolean) => {
+    const update = () => {
+      flushSync(() => {
+        setIsZen((prev) => (typeof next === "boolean" ? next : !prev));
+      });
+    };
+
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => {
+        finished: Promise<void>;
+      };
+    };
+
+    if (!doc.startViewTransition) {
+      update();
+      textareaRef.current?.focus();
+      return;
+    }
+
+    const transition = doc.startViewTransition(update);
+    transition.finished.finally(() => {
+      textareaRef.current?.focus();
+    });
+  }, []);
+
   useEffect(() => {
     if (!isZen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsZen(false);
+      if (e.key === "Escape") toggleZen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isZen]);
+  }, [isZen, toggleZen]);
 
   // Auto-grow textarea height in non-zen Write mode so there is no inner scrollbar.
   useEffect(() => {
@@ -120,6 +153,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
 
       clearDraft();
       setCreatedId(data.id);
+      window.dispatchEvent(new CustomEvent("md-to-web:post-published"));
       toast.success("Published!");
     } catch {
       toast.error("Could not reach the server while publishing");
@@ -222,7 +256,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     >
       <div
         className={cn(
-          "sheet rounded-xl overflow-hidden flex flex-col flex-1 min-h-0",
+          "sheet editor-vt rounded-xl overflow-hidden flex flex-col flex-1 min-h-0",
           isZen && "rounded-none border-0 shadow-none h-screen",
         )}
       >
@@ -314,7 +348,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
                 size="icon"
                 className="size-10 text-muted-foreground hover:text-foreground"
                 aria-label={isZen ? "Exit fullscreen" : "Enter fullscreen"}
-                onClick={() => setIsZen((v) => !v)}
+                onClick={() => toggleZen()}
               >
                 {isZen ? (
                   <Minimize2 className="size-4" aria-hidden="true" />

@@ -54,31 +54,33 @@ export function UserProfileForm({
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
+        <CardContent className="space-y-5">
+          <div className="flex flex-col gap-2">
             <label
               htmlFor="profile-email"
-              className="text-sm font-medium text-muted-foreground"
+              className="block text-sm font-medium text-muted-foreground"
             >
               Email
             </label>
             <Input
               id="profile-email"
+              name="email"
               type="email"
               value={initialUser.email}
               disabled
               className="h-11 bg-background"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-2">
             <label
               htmlFor="profile-name"
-              className="text-sm font-medium text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Name
             </label>
             <Input
               id="profile-name"
+              name="name"
               required
               maxLength={80}
               value={name}

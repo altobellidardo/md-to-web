@@ -73,17 +73,18 @@ export function AuthForm({
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5">
           {!isLogin && (
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-2">
               <label
                 htmlFor="auth-name"
-                className="text-sm font-medium text-foreground"
+                className="block text-sm font-medium text-foreground"
               >
                 Name
               </label>
               <Input
                 id="auth-name"
+                name="name"
                 required
                 autoComplete="name"
                 value={name}
@@ -93,33 +94,38 @@ export function AuthForm({
               />
             </div>
           )}
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-2">
             <label
               htmlFor="auth-email"
-              className="text-sm font-medium text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Email
             </label>
             <Input
               id="auth-email"
+              name="email"
               required
               type="email"
               autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               className="h-11 bg-secondary"
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-2">
             <label
               htmlFor="auth-password"
-              className="text-sm font-medium text-foreground"
+              className="block text-sm font-medium text-foreground"
             >
               Password
             </label>
             <Input
               id="auth-password"
+              name="password"
               required
               type="password"
               minLength={8}

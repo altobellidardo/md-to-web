@@ -19,9 +19,6 @@ md-to-web/
 │   ├── api/              # Elysia API, Drizzle + bun:sqlite, Better Auth
 │   ├── web/              # Astro SSR frontend + React islands
 │   └── cli/              # Terminal client (deploy, update, list, delete, login, config)
-├── skills/
-│   └── md-to-web/
-│       └── SKILL.md      # Agent skill instructions for using the CLI
 ├── docker-compose.yml    # api + web + caddy + persistent SQLite volume
 ├── Caddyfile             # /api/* -> api:3001, /* -> web:4321
 └── .env.example
@@ -91,7 +88,7 @@ bun run cli -- list
 bun run cli -- delete <post-id> --yes
 ```
 
-All commands (except `login`) support `--json` for scripts and AI agents. See [skills/md-to-web/SKILL.md](skills/md-to-web/SKILL.md) for the agent skill.
+All commands (except `login`) support `--json` for scripts and AI agents. Run `bun run cli -- --help` for full command details.
 
 ## License
 

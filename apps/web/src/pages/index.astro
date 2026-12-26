@@ -25,7 +25,20 @@ const [user, status] = await Promise.all([
       <HomeEditor client:load initialUser={user} />
     </main>
     <footer class="pt-6 border-t border-border text-center text-xs text-muted-foreground tabular-nums">
-      {status.postCount} {status.postCount === 1 ? "post" : "posts"} live
+      <span id="live-post-count" data-count={status.postCount}>
+        {status.postCount} {status.postCount === 1 ? "post" : "posts"} live
+      </span>
     </footer>
   </div>
 </Layout>
+
+<script>
+  const el = document.getElementById("live-post-count");
+  if (el) {
+    window.addEventListener("md-to-web:post-published", () => {
+      const next = Number(el.dataset.count ?? 0) + 1;
+      el.dataset.count = String(next);
+      el.textContent = `${next} ${next === 1 ? "post" : "posts"} live`;
+    });
+  }
+</script>

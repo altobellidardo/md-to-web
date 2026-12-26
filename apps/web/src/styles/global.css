@@ -178,7 +178,28 @@
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.editor-vt {
+  view-transition-name: editor-sheet;
+}
+
+::view-transition-group(editor-sheet) {
+  animation-duration: 360ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+
+::view-transition-old(editor-sheet),
+::view-transition-new(editor-sheet) {
+  height: 100%;
+  overflow: clip;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {
