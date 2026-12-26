@@ -1,13 +1,13 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { env } from "../env.ts";
 import * as schema from "./schema.ts";
 
 if (env.databasePath !== ":memory:") {
-  const dir = dirname(env.databasePath);
-  if (dir && dir !== ".") {
+  const dir = dirname(resolve(env.databasePath));
+  if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }
 }
