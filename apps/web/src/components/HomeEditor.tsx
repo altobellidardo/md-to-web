@@ -1,5 +1,6 @@
 import {
   Check,
+  Columns2,
   Copy,
   Eye,
   Maximize2,
@@ -27,7 +28,7 @@ interface HomeEditorProps {
 export function HomeEditor({ initialUser }: HomeEditorProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [mode, setMode] = useState<"write" | "preview">("write");
+  const [mode, setMode] = useState<"write" | "split" | "preview">("write");
   const [isZen, setIsZen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -215,6 +216,21 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
               <button
                 type="button"
                 role="tab"
+                aria-selected={mode === "split"}
+                onClick={() => setMode("split")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  mode === "split"
+                    ? "bg-secondary text-foreground"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Columns2 className="size-3.5" aria-hidden="true" />
+                Split
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={mode === "preview"}
                 onClick={() => setMode("preview")}
                 className={cn(
@@ -273,7 +289,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
           </div>
         </div>
 
-        {/* Editor / Preview body */}
+        {/* Editor / Split / Preview body */}
         {mode === "write" ? (
           <Textarea
             id="post-content"
@@ -294,6 +310,47 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
               }
             }}
           />
+        ) : mode === "split" ? (
+          <div
+            className={cn(
+              "grid grid-cols-1 md:grid-cols-2 min-h-0",
+              isZen ? "flex-1 h-full" : "min-h-[56vh]",
+            )}
+          >
+            <Textarea
+              id="post-content"
+              aria-label="Markdown content"
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder={"# Hello world\n\nStart writing in Markdown..."}
+              className={cn(
+                "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 border-b md:border-b-0 md:border-r border-border bg-transparent p-5 sm:p-6 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0",
+                isZen ? "h-full min-h-0" : "min-h-[38vh] md:min-h-[56vh]",
+              )}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  handlePublish();
+                }
+              }}
+            />
+            <div
+              className={cn(
+                "p-5 sm:p-8 overflow-y-auto custom-scrollbar min-w-0",
+                isZen ? "h-full min-h-0" : "min-h-[38vh] md:min-h-[56vh]",
+              )}
+            >
+              <Suspense
+                fallback={
+                  <p className="text-sm text-muted-foreground">
+                    Rendering preview...
+                  </p>
+                }
+              >
+                <MarkdownPreview title={title} content={content} />
+              </Suspense>
+            </div>
+          </div>
         ) : (
           <div
             className={cn(
