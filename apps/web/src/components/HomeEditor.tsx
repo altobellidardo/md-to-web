@@ -8,7 +8,7 @@ import {
   Send,
   Upload,
 } from "lucide-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +35,15 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { clearDraft } = useEditorAutosave(content, setContent);
+
+  useEffect(() => {
+    if (!isZen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsZen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isZen]);
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
@@ -161,10 +170,15 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
       aria-label="Markdown editor"
       className={cn(
         "w-full flex flex-col gap-3",
-        isZen && "fixed inset-0 z-50 bg-background p-4 sm:p-6",
+        isZen && "fixed inset-0 z-50 bg-background p-0 gap-0",
       )}
     >
-      <div className="sheet rounded-xl overflow-hidden flex flex-col flex-1 min-h-0">
+      <div
+        className={cn(
+          "sheet rounded-xl overflow-hidden flex flex-col flex-1 min-h-0",
+          isZen && "rounded-none border-0 shadow-none h-screen",
+        )}
+      >
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 border-b border-border bg-background/40">
           <Input
@@ -269,7 +283,9 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
             placeholder={"# Hello world\n\nStart writing in Markdown..."}
             className={cn(
               "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0",
-              isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
+              isZen
+                ? "flex-1 min-h-0 text-base leading-[1.75] px-6 sm:px-[max(2rem,calc((100%-78ch)/2))] py-8 sm:py-12"
+                : "min-h-[56vh]",
             )}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
