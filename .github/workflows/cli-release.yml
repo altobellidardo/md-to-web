@@ -1,0 +1,52 @@
+name: Build & Publish CLI Binaries
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/cli/**"
+      - "apps/api/src/index.ts"
+      - ".github/workflows/cli-release.yml"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+
+      - name: Cross-compile standalone binaries
+        run: |
+          mkdir -p dist-cli
+          bun build --compile --target=bun-linux-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-linux-x64
+          bun build --compile --target=bun-linux-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-linux-arm64
+          bun build --compile --target=bun-darwin-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-darwin-arm64
+          bun build --compile --target=bun-windows-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-windows-x64.exe
+          ls -lh dist-cli
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=cli-latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "md-to-web CLI (${{ steps.tag.outputs.name }})"
+          make_latest: "false"
+          files: dist-cli/*
