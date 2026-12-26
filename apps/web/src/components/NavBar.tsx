@@ -12,16 +12,16 @@ interface SessionUser {
 
 export function NavBar({
   initialUser = null,
-  allowSignup = true,
+  allowSignup,
 }: {
   initialUser?: SessionUser | null;
   allowSignup?: boolean;
 }) {
   const [user, setUser] = useState<SessionUser | null>(initialUser);
-  const [canSignup, setCanSignup] = useState(allowSignup);
+  const [canSignup, setCanSignup] = useState(allowSignup ?? true);
 
   useEffect(() => {
-    if (!initialUser) {
+    if (initialUser === null) {
       fetch(`${getPublicApiUrl()}/api/auth/get-session`, {
         credentials: "include",
       })
@@ -29,15 +29,17 @@ export function NavBar({
         .then((data) => setUser(data?.user ?? null))
         .catch(() => setUser(null));
     }
-    fetch(`${getPublicApiUrl()}/api/status`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && typeof data.allowSignup === "boolean") {
-          setCanSignup(data.allowSignup);
-        }
-      })
-      .catch(() => undefined);
-  }, [initialUser]);
+    if (allowSignup === undefined) {
+      fetch(`${getPublicApiUrl()}/api/status`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && typeof data.allowSignup === "boolean") {
+            setCanSignup(data.allowSignup);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, [initialUser, allowSignup]);
 
   const handleLogout = async () => {
     try {

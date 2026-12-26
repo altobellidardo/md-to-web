@@ -89,6 +89,8 @@ export function HomeEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const syncLock = useRef<"editor" | "preview" | null>(null);
+  const anchorsRef = useRef<Array<{ line: number; top: number }>>([]);
+  const totalLinesRef = useRef(1);
 
   const { clearDraft, saveStatus } = useEditorAutosave(
     content,
@@ -152,7 +154,28 @@ export function HomeEditor({
     }
   }, [content, mode, isZen]);
 
-  // AST source-line scroll sync: maps editor line <-> preview [data-line] element offset.
+  // Keep line count and cached [data-line] offsets fresh without forcing reflows on every scroll tick.
+  useEffect(() => {
+    totalLinesRef.current = Math.max(content.split("\n").length, 1);
+    if (mode !== "split") {
+      anchorsRef.current = [];
+      return;
+    }
+    const preview = previewScrollRef.current;
+    if (!preview) return;
+    const measure = () => {
+      anchorsRef.current = getLineAnchors(preview);
+    };
+    const raf = requestAnimationFrame(measure);
+    const ro = new ResizeObserver(measure);
+    ro.observe(preview);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
+  }, [content, mode]);
+
+  // AST source-line scroll sync: maps editor line <-> cached preview [data-line] element offset.
   const handleEditorScroll = () => {
     if (mode !== "split" || syncLock.current === "preview") return;
     const editor = textareaRef.current;
@@ -162,7 +185,7 @@ export function HomeEditor({
     const maxPreview = preview.scrollHeight - preview.clientHeight;
     if (maxEditor <= 0 || maxPreview <= 0) return;
 
-    const totalLines = Math.max(content.split("\n").length, 1);
+    const totalLines = totalLinesRef.current;
     const style = getComputedStyle(editor);
     const lineHeight = Number.parseFloat(style.lineHeight) || 23;
     const padTop = Number.parseFloat(style.paddingTop) || 0;
@@ -171,7 +194,7 @@ export function HomeEditor({
       Math.min(totalLines, (editor.scrollTop - padTop) / lineHeight + 1),
     );
 
-    const anchors = getLineAnchors(preview);
+    const anchors = anchorsRef.current;
     let targetTop = (editor.scrollTop / maxEditor) * maxPreview;
     if (anchors.length >= 2) {
       let prev = { line: 1, top: 0 };
@@ -204,12 +227,12 @@ export function HomeEditor({
     const maxPreview = preview.scrollHeight - preview.clientHeight;
     if (maxEditor <= 0 || maxPreview <= 0) return;
 
-    const totalLines = Math.max(content.split("\n").length, 1);
+    const totalLines = totalLinesRef.current;
     const style = getComputedStyle(editor);
     const lineHeight = Number.parseFloat(style.lineHeight) || 23;
     const padTop = Number.parseFloat(style.paddingTop) || 0;
 
-    const anchors = getLineAnchors(preview);
+    const anchors = anchorsRef.current;
     let targetTop = (preview.scrollTop / maxPreview) * maxEditor;
     if (anchors.length >= 2) {
       const y = preview.scrollTop;

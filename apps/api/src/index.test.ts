@@ -285,4 +285,149 @@ describe("md-to-web API", () => {
     const text = await res.text();
     expect(text).not.toContain("registeredRoutes");
   });
+
+  test("enforces slug deduplication, explicit empty slug, and DELETE by slug", async () => {
+    const aRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({ title: "Same Title", content: "First" }),
+      }),
+    );
+    expect(aRes.status).toBe(201);
+    const a = (await aRes.json()) as { id: string; slug: string };
+    expect(a.slug).toBe("same-title");
+
+    const bRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({ title: "Same Title", content: "Second" }),
+      }),
+    );
+    expect(bRes.status).toBe(201);
+    const b = (await bRes.json()) as { id: string; slug: string };
+    expect(b.slug).not.toBe(a.slug);
+    expect(b.slug.startsWith("same-title-")).toBe(true);
+
+    const cRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          title: "No Slug Title",
+          slug: "",
+          content: "Body",
+        }),
+      }),
+    );
+    expect(cRes.status).toBe(201);
+    const c = (await cRes.json()) as { id: string; slug: string | null };
+    expect(c.slug).toBeNull();
+
+    const delBySlugRes = await app.handle(
+      new Request(`http://localhost:3001/api/posts/${b.slug}`, {
+        method: "DELETE",
+        headers: { Cookie: sessionCookie },
+      }),
+    );
+    expect(delBySlugRes.status).toBe(200);
+  });
+
+  test("rejects PATCH and DELETE from non-owner with 403", async () => {
+    const createRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({ title: "Owner Post", content: "Secret" }),
+      }),
+    );
+    const created = (await createRes.json()) as { id: string };
+
+    const now = new Date();
+    const otherId = crypto.randomUUID();
+    const otherToken = crypto.randomUUID().replaceAll("-", "");
+    await db.insert(userTable).values({
+      id: otherId,
+      name: "Other User",
+      email: "other@example.com",
+      emailVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(sessionTable).values({
+      id: crypto.randomUUID(),
+      userId: otherId,
+      token: otherToken,
+      expiresAt: new Date(Date.now() + 3600_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(process.env.BETTER_AUTH_SECRET!),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sigBuf = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(otherToken),
+    );
+    const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+    const otherCookie = `better-auth.session_token=${encodeURIComponent(`${otherToken}.${sigB64}`)}`;
+
+    const patchRes = await app.handle(
+      new Request(`http://localhost:3001/api/posts/${created.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: otherCookie },
+        body: JSON.stringify({ title: "Hijacked" }),
+      }),
+    );
+    expect(patchRes.status).toBe(403);
+
+    const delRes = await app.handle(
+      new Request(`http://localhost:3001/api/posts/${created.id}`, {
+        method: "DELETE",
+        headers: { Cookie: otherCookie },
+      }),
+    );
+    expect(delRes.status).toBe(403);
+  });
+
+  test("rate limits passkey-signup-init per IP", async () => {
+    const ip = "203.0.113.42";
+    let lastStatus = 0;
+    for (let i = 0; i < 6; i++) {
+      const res = await app.handle(
+        new Request("http://localhost:3001/api/auth/passkey-signup-init", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Real-IP": ip,
+          },
+          body: JSON.stringify({
+            name: `User ${i}`,
+            email: `ratelimit-${i}@example.com`,
+          }),
+        }),
+      );
+      lastStatus = res.status;
+    }
+    expect(lastStatus).toBe(429);
+  });
 });
