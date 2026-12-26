@@ -68,7 +68,11 @@ export const app = new Elysia()
     },
   })
   .get("/api/health", () => ({ ok: true, version: VERSION }))
-  .get("/api/status", () => ({ status: "operational", version: VERSION }))
+  .get("/api/status", () => ({
+    status: "operational",
+    version: VERSION,
+    allowSignup: env.allowSignup,
+  }))
   .post("/api/cli-auth/init", () => {
     const code = crypto.randomUUID();
     cliAuthMap.set(code, {

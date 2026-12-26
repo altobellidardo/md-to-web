@@ -12,19 +12,31 @@ interface SessionUser {
 
 export function NavBar({
   initialUser = null,
+  allowSignup = true,
 }: {
   initialUser?: SessionUser | null;
+  allowSignup?: boolean;
 }) {
   const [user, setUser] = useState<SessionUser | null>(initialUser);
+  const [canSignup, setCanSignup] = useState(allowSignup);
 
   useEffect(() => {
-    if (initialUser) return;
-    fetch(`${getPublicApiUrl()}/api/auth/get-session`, {
-      credentials: "include",
-    })
+    if (!initialUser) {
+      fetch(`${getPublicApiUrl()}/api/auth/get-session`, {
+        credentials: "include",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => setUser(data?.user ?? null))
+        .catch(() => setUser(null));
+    }
+    fetch(`${getPublicApiUrl()}/api/status`)
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setUser(data?.user ?? null))
-      .catch(() => setUser(null));
+      .then((data) => {
+        if (data && typeof data.allowSignup === "boolean") {
+          setCanSignup(data.allowSignup);
+        }
+      })
+      .catch(() => undefined);
   }, [initialUser]);
 
   const handleLogout = async () => {
@@ -94,14 +106,16 @@ export function NavBar({
                 Login
               </Button>
             </a>
-            <a href="/auth/register">
-              <Button
-                size="sm"
-                className="text-xs font-bold uppercase tracking-widest rounded-lg"
-              >
-                Register
-              </Button>
-            </a>
+            {canSignup && (
+              <a href="/auth/register">
+                <Button
+                  size="sm"
+                  className="text-xs font-bold uppercase tracking-widest rounded-lg"
+                >
+                  Register
+                </Button>
+              </a>
+            )}
           </>
         )}
       </div>

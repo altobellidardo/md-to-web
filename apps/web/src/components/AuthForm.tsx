@@ -12,7 +12,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { getPublicApiUrl } from "@/lib/api";
 
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
+export function AuthForm({
+  mode,
+  allowSignup = true,
+}: {
+  mode: "login" | "register";
+  allowSignup?: boolean;
+}) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -117,12 +123,14 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </Button>
           <p className="text-xs text-muted-foreground">
             {isLogin ? (
-              <>
-                Don&apos;t have an account?{" "}
-                <a href="/auth/register" className="text-primary underline">
-                  Register
-                </a>
-              </>
+              allowSignup ? (
+                <>
+                  Don&apos;t have an account?{" "}
+                  <a href="/auth/register" className="text-primary underline">
+                    Register
+                  </a>
+                </>
+              ) : null
             ) : (
               <>
                 Already have an account?{" "}

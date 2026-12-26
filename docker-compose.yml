@@ -11,6 +11,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       BETTER_AUTH_URL: https://${DOMAIN:-localhost}
       FRONTEND_URL: https://${DOMAIN:-localhost}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
     volumes:
       - sqlite_data:/data
     healthcheck:

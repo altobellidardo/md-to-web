@@ -11,6 +11,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    disableSignUp: !env.allowSignup,
   },
   secret: env.betterAuthSecret,
   baseURL: env.betterAuthUrl,

@@ -18,6 +18,7 @@ export const env = {
       ? requireEnv("BETTER_AUTH_SECRET")
       : "dev-only-secret-change-in-production-min-32-chars"),
   frontendUrl: process.env.FRONTEND_URL?.trim() || "http://localhost:4321",
+  allowSignup: process.env.ALLOW_SIGNUP?.trim().toLowerCase() !== "false",
   nodeEnv: process.env.NODE_ENV ?? "development",
 };
 

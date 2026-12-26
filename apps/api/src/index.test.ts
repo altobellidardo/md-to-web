@@ -41,6 +41,15 @@ describe("md-to-web API", () => {
     expect(data.ok).toBe(true);
   });
 
+  test("GET /api/status exposes allowSignup flag", async () => {
+    const res = await app.handle(
+      new Request("http://localhost:3001/api/status"),
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { allowSignup: boolean };
+    expect(typeof data.allowSignup).toBe("boolean");
+  });
+
   test("POST /api/posts requires authentication", async () => {
     const res = await app.handle(
       new Request("http://localhost:3001/api/posts", {

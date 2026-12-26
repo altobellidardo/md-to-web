@@ -2,11 +2,14 @@
 import { AuthForm } from '@/components/AuthForm'
 import { NavBar } from '@/components/NavBar'
 import Layout from '@/layouts/Layout.astro'
+import { getServerAllowSignup } from '@/lib/session'
+
+const allowSignup = await getServerAllowSignup()
 ---
 
 <Layout title="Sign in — md to web">
   <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-12">
-    <NavBar client:load />
-    <AuthForm client:load mode="login" />
+    <NavBar client:load allowSignup={allowSignup} />
+    <AuthForm client:load mode="login" allowSignup={allowSignup} />
   </main>
 </Layout>
