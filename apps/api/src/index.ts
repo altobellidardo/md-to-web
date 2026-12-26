@@ -6,6 +6,7 @@ import { db } from "./db/index.ts";
 import { post, user as userTable } from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
 import { createPendingSignup, prunePendingSignups } from "./signup-store.ts";
+import { isSignupAllowed } from "./signup-policy.ts";
 
 const VERSION = "0.2.0";
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -73,7 +74,7 @@ export const app = new Elysia()
   .post(
     "/api/auth/passkey-signup-init",
     async ({ body, set }) => {
-      if (!env.allowSignup) {
+      if (!(await isSignupAllowed())) {
         set.status = 403;
         return { error: "Registration is disabled on this instance" };
       }
@@ -106,11 +107,14 @@ export const app = new Elysia()
     },
   )
   .get("/api/status", async () => {
-    const [row] = await db.select({ value: count() }).from(post);
+    const [[row], allowSignup] = await Promise.all([
+      db.select({ value: count() }).from(post),
+      isSignupAllowed(),
+    ]);
     return {
       status: "operational",
       version: VERSION,
-      allowSignup: env.allowSignup,
+      allowSignup,
       postCount: row?.value ?? 0,
     };
   })

@@ -102,6 +102,33 @@ describe("md-to-web API", () => {
     expect(dupRes.status).toBe(409);
   });
 
+  test("ALLOW_SIGNUP=false closes registration once a user exists", async () => {
+    const { env } = await import("./env.ts");
+    const prev = env.allowSignup;
+    env.allowSignup = false;
+    try {
+      const statusRes = await app.handle(
+        new Request("http://localhost:3001/api/status"),
+      );
+      const status = (await statusRes.json()) as { allowSignup: boolean };
+      expect(status.allowSignup).toBe(false);
+
+      const blockedRes = await app.handle(
+        new Request("http://localhost:3001/api/auth/passkey-signup-init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: "Second User",
+            email: "second@example.com",
+          }),
+        }),
+      );
+      expect(blockedRes.status).toBe(403);
+    } finally {
+      env.allowSignup = prev;
+    }
+  });
+
   test("PATCH /api/me updates the authenticated user name", async () => {
     const res = await app.handle(
       new Request("http://localhost:3001/api/me", {

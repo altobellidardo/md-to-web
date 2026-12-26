@@ -1,5 +1,6 @@
 services:
   api:
+    image: ${API_IMAGE:-md-to-web-api:local}
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -11,7 +12,7 @@ services:
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env}
       BETTER_AUTH_URL: https://${DOMAIN:-localhost}
       FRONTEND_URL: https://${DOMAIN:-localhost}
-      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
     volumes:
       - sqlite_data:/data
     healthcheck:
@@ -21,6 +22,7 @@ services:
       retries: 3
 
   web:
+    image: ${WEB_IMAGE:-md-to-web-web:local}
     build:
       context: .
       dockerfile: apps/web/Dockerfile

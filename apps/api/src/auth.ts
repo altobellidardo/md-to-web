@@ -6,6 +6,7 @@ import { db } from "./db/index.ts";
 import * as schema from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
 import { consumePendingSignup, getPendingSignup } from "./signup-store.ts";
+import { isSignupAllowed } from "./signup-policy.ts";
 
 const frontendOrigin = env.frontendUrl.replace(/\/+$/, "");
 const rpID = new URL(frontendOrigin).hostname;
@@ -26,7 +27,7 @@ export const auth = betterAuth({
       registration: {
         requireSession: false,
         resolveUser: async ({ context }) => {
-          if (!env.allowSignup) {
+          if (!(await isSignupAllowed())) {
             throw new Error("Registration is disabled on this instance");
           }
           if (typeof context !== "string" || !context) {
