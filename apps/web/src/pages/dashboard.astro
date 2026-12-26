@@ -1,26 +1,31 @@
 ---
-import { DashboardClient } from '@/components/DashboardClient'
-import { NavBar } from '@/components/NavBar'
-import Layout from '@/layouts/Layout.astro'
-import { getServerApiUrl } from '@/lib/api'
-import { getServerAllowSignup, getServerSession } from '@/lib/session'
+import { DashboardClient } from "@/components/DashboardClient";
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerApiUrl } from "@/lib/api";
+import { getServerAllowSignup, getServerSession } from "@/lib/session";
 
-const cookie = Astro.request.headers.get('cookie')
+const cookie = Astro.request.headers.get("cookie");
 const [user, allowSignup] = await Promise.all([
   getServerSession(cookie),
-  getServerAllowSignup()
-])
+  getServerAllowSignup(),
+]);
 
 if (!user) {
-  return Astro.redirect('/auth/login?next=/dashboard')
+  return Astro.redirect("/auth/login?next=/dashboard");
 }
 
-let posts: Array<{ id: string; title: string | null; createdAt: string }> = []
+let posts: Array<{
+  id: string;
+  slug: string | null;
+  title: string | null;
+  createdAt: string;
+}> = [];
 const res = await fetch(`${getServerApiUrl()}/api/posts`, {
-  headers: cookie ? { Cookie: cookie } : undefined
-})
+  headers: cookie ? { Cookie: cookie } : undefined,
+});
 if (res.ok) {
-  posts = await res.json()
+  posts = await res.json();
 }
 ---
 

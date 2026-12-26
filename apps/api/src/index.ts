@@ -1,5 +1,5 @@
 import { cors } from "@elysiajs/cors";
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, or } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { auth } from "./auth.ts";
 import { db } from "./db/index.ts";
@@ -11,6 +11,7 @@ import { isSignupAllowed } from "./signup-policy.ts";
 const VERSION = "0.2.0";
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
+const SIGNUP_RATE_LIMIT_MAX = 5;
 const CLI_AUTH_TTL_MS = 5 * 60_000;
 
 const rateLimitMap = new Map<string, number[]>();
@@ -47,6 +48,50 @@ function generatePostId(): string {
   return crypto.randomUUID().replaceAll("-", "").slice(0, 12);
 }
 
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+function checkRateLimit(key: string, maxRequests: number): boolean {
+  const now = Date.now();
+  const recent = (rateLimitMap.get(key) ?? []).filter(
+    (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
+  );
+  if (recent.length >= maxRequests) {
+    return false;
+  }
+  recent.push(now);
+  rateLimitMap.set(key, recent);
+  return true;
+}
+
+async function resolveUniqueSlug(
+  desired: string,
+  excludeId?: string,
+): Promise<string | null> {
+  const base = slugify(desired);
+  if (!base) return null;
+  const [existing] = await db
+    .select({ id: post.id })
+    .from(post)
+    .where(eq(post.slug, base))
+    .limit(1);
+  if (!existing || existing.id === excludeId) return base;
+  return `${base}-${crypto.randomUUID().slice(0, 4)}`;
+}
+
+function getClientIp(headers: Headers): string {
+  const forwarded = headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  return headers.get("x-real-ip")?.trim() || "local";
+}
+
 export const app = new Elysia()
   .use(
     cors({
@@ -73,7 +118,12 @@ export const app = new Elysia()
   .get("/api/health", () => ({ ok: true, version: VERSION }))
   .post(
     "/api/auth/passkey-signup-init",
-    async ({ body, set }) => {
+    async ({ body, request: { headers }, set }) => {
+      const ip = getClientIp(headers);
+      if (!checkRateLimit(`signup:${ip}`, SIGNUP_RATE_LIMIT_MAX)) {
+        set.status = 429;
+        return { error: "Too many sign-up attempts. Please wait a minute." };
+      }
       if (!(await isSignupAllowed())) {
         set.status = 403;
         return { error: "Registration is disabled on this instance" };
@@ -210,6 +260,7 @@ export const app = new Elysia()
     const [found] = await db
       .select({
         id: post.id,
+        slug: post.slug,
         title: post.title,
         content: post.content,
         userId: post.userId,
@@ -217,7 +268,7 @@ export const app = new Elysia()
         updatedAt: post.updatedAt,
       })
       .from(post)
-      .where(eq(post.id, id))
+      .where(or(eq(post.id, id), eq(post.slug, id)))
       .limit(1);
 
     if (!found) {
@@ -232,6 +283,7 @@ export const app = new Elysia()
       return db
         .select({
           id: post.id,
+          slug: post.slug,
           title: post.title,
           content: post.content,
           userId: post.userId,
@@ -249,22 +301,19 @@ export const app = new Elysia()
   .post(
     "/api/posts",
     async ({ body, set, user }) => {
-      const now = Date.now();
-      const recent = (rateLimitMap.get(user.id) ?? []).filter(
-        (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
-      );
-      if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
+      if (!checkRateLimit(`post:${user.id}`, RATE_LIMIT_MAX_REQUESTS)) {
         set.status = 429;
         return { error: "Too many requests. Please wait a minute." };
       }
-      recent.push(now);
-      rateLimitMap.set(user.id, recent);
 
-      const nowDate = new Date(now);
+      const nowDate = new Date();
+      const rawSlug = body.slug?.trim() || body.title?.trim() || "";
+      const slug = rawSlug ? await resolveUniqueSlug(rawSlug) : null;
       const [created] = await db
         .insert(post)
         .values({
           id: generatePostId(),
+          slug,
           title: body.title?.trim() || null,
           content: body.content,
           userId: user.id,
@@ -281,6 +330,7 @@ export const app = new Elysia()
       body: t.Object({
         content: t.String({ minLength: 1, maxLength: 100_000 }),
         title: t.Optional(t.String({ maxLength: 100 })),
+        slug: t.Optional(t.String({ maxLength: 80 })),
       }),
     },
   )
@@ -290,7 +340,7 @@ export const app = new Elysia()
       const [existing] = await db
         .select({ id: post.id, userId: post.userId })
         .from(post)
-        .where(eq(post.id, id))
+        .where(or(eq(post.id, id), eq(post.slug, id)))
         .limit(1);
 
       if (!existing) {
@@ -302,6 +352,13 @@ export const app = new Elysia()
         return { error: "Unauthorized: You don't own this post" };
       }
 
+      const nextSlug =
+        body.slug !== undefined
+          ? body.slug.trim()
+            ? await resolveUniqueSlug(body.slug.trim(), existing.id)
+            : null
+          : undefined;
+
       const [updated] = await db
         .update(post)
         .set({
@@ -309,9 +366,10 @@ export const app = new Elysia()
           ...(body.title !== undefined
             ? { title: body.title.trim() || null }
             : {}),
+          ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
           updatedAt: new Date(),
         })
-        .where(eq(post.id, id))
+        .where(eq(post.id, existing.id))
         .returning();
 
       return updated;
@@ -321,6 +379,7 @@ export const app = new Elysia()
       body: t.Object({
         content: t.Optional(t.String({ minLength: 1, maxLength: 100_000 })),
         title: t.Optional(t.String({ maxLength: 100 })),
+        slug: t.Optional(t.String({ maxLength: 80 })),
       }),
     },
   )

@@ -179,6 +179,13 @@ describe("md-to-web API", () => {
       new Request(`http://localhost:3001/api/posts/${postId}`),
     );
     expect(getRes.status).toBe(200);
+    const fetched = (await getRes.json()) as { slug: string | null };
+    expect(fetched.slug).toBe("hello-world");
+
+    const getBySlugRes = await app.handle(
+      new Request("http://localhost:3001/api/posts/hello-world"),
+    );
+    expect(getBySlugRes.status).toBe(200);
 
     const patchRes = await app.handle(
       new Request(`http://localhost:3001/api/posts/${postId}`, {

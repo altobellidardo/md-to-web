@@ -1,0 +1,78 @@
+---
+import { HomeEditor } from "@/components/HomeEditor";
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerApiUrl } from "@/lib/api";
+import { getServerSession, getServerStatus } from "@/lib/session";
+
+const { id } = Astro.params;
+const cookie = Astro.request.headers.get("cookie");
+const [user, status] = await Promise.all([
+  getServerSession(cookie),
+  getServerStatus(),
+]);
+
+if (!user) {
+  return Astro.redirect(`/auth/login?next=${encodeURIComponent(`/edit/${id}`)}`);
+}
+
+let editingPost: {
+  id: string;
+  slug: string | null;
+  title: string | null;
+  content: string;
+  userId: string;
+} | null = null;
+
+if (id) {
+  const res = await fetch(`${getServerApiUrl()}/api/posts/${id}`);
+  if (res.ok) {
+    editingPost = await res.json();
+  }
+}
+
+if (!editingPost || editingPost.userId !== user.id) {
+  Astro.response.status = editingPost ? 403 : 404;
+  editingPost = null;
+}
+---
+
+<Layout title="Edit post — md to web">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
+    <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
+    <main id="main-content" class="flex flex-col gap-6">
+      {
+        editingPost ? (
+          <>
+            <div class="flex flex-wrap items-center justify-between gap-4 animate-enter">
+              <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground">
+                Edit post
+              </h1>
+              <a
+                href="/dashboard"
+                class="text-sm text-muted-foreground hover:text-foreground underline underline-offset-4"
+              >
+                Back to dashboard
+              </a>
+            </div>
+            <HomeEditor
+              client:load
+              initialUser={user}
+              editingPost={editingPost}
+            />
+          </>
+        ) : (
+          <div class="sheet max-w-md mx-auto rounded-xl p-10 text-center space-y-4 animate-enter">
+            <h1 class="font-serif text-2xl font-medium">Post unavailable</h1>
+            <p class="text-sm text-muted-foreground">
+              This post does not exist or you do not have permission to edit it.
+            </p>
+            <a href="/dashboard" class="inline-block text-sm text-primary underline">
+              Back to dashboard
+            </a>
+          </div>
+        )
+      }
+    </main>
+  </div>
+</Layout>

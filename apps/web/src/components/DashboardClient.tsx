@@ -1,4 +1,4 @@
-import { ExternalLink, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 
 interface PostItem {
   id: string;
+  slug: string | null;
   title: string | null;
   createdAt: string;
 }
@@ -57,6 +58,7 @@ export function DashboardClient({
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 animate-enter-delayed">
       {posts.map((item) => {
         const displayTitle = item.title || "Untitled";
+        const routeSegment = item.slug || item.id;
         const isConfirming = confirmingId === item.id;
         return (
           <Card key={item.id} className="sheet flex flex-col justify-between">
@@ -64,8 +66,9 @@ export function DashboardClient({
               <CardTitle className="truncate font-serif text-xl font-medium">
                 {displayTitle}
               </CardTitle>
-              <p className="text-xs text-muted-foreground font-mono tabular-nums">
-                {new Date(item.createdAt).toLocaleDateString()} · {item.id}
+              <p className="text-xs text-muted-foreground font-mono tabular-nums truncate">
+                {new Date(item.createdAt).toLocaleDateString()} · /post/
+                {routeSegment}
               </p>
             </CardHeader>
             <CardContent className="flex items-center justify-between gap-2 pt-0">
@@ -92,19 +95,35 @@ export function DashboardClient({
                 </div>
               ) : (
                 <>
-                  <a href={`/post/${item.id}`}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="h-10 px-3.5"
-                    >
-                      <ExternalLink
-                        className="size-3.5 mr-1.5"
-                        aria-hidden="true"
-                      />
-                      Open
-                    </Button>
-                  </a>
+                  <div className="flex items-center gap-1.5">
+                    <a href={`/post/${routeSegment}`}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="h-10 px-3"
+                      >
+                        <ExternalLink
+                          className="size-3.5 mr-1.5"
+                          aria-hidden="true"
+                        />
+                        Open
+                      </Button>
+                    </a>
+                    <a href={`/edit/${item.id}`}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Edit ${displayTitle}`}
+                        className="h-10 px-3 text-muted-foreground hover:text-foreground"
+                      >
+                        <Pencil
+                          className="size-3.5 mr-1.5"
+                          aria-hidden="true"
+                        />
+                        Edit
+                      </Button>
+                    </a>
+                  </div>
                   <Button
                     variant="ghost"
                     size="icon"

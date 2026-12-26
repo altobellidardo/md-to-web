@@ -1,0 +1,144 @@
+---
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerSession, getServerStatus } from "@/lib/session";
+
+const [user, status] = await Promise.all([
+  getServerSession(Astro.request.headers.get("cookie")),
+  getServerStatus(),
+]);
+---
+
+<Layout
+  title="Architecture — md to web"
+  description="How md-to-web runs on a single 1 GB RAM Azure VM with Bun, Astro 7.5, Elysia, Drizzle SQLite, Passkeys, Caddy, and GHCR."
+>
+  <div class="max-w-4xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-10">
+    <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
+    <main id="main-content" class="flex flex-col gap-10 max-w-[72ch]">
+      <header class="space-y-3 animate-enter">
+        <h1 class="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-foreground leading-[1.12] text-balance">
+          Architecture
+        </h1>
+        <p class="text-base text-muted-foreground">
+          Running a full-stack Markdown publishing platform, passwordless auth, and standalone CLI on a single 1 GB RAM virtual machine.
+        </p>
+      </header>
+
+      <section class="sheet rounded-xl p-5 sm:p-6 overflow-x-auto animate-enter-delayed">
+        <svg
+          viewBox="0 0 760 220"
+          role="img"
+          aria-label="Architecture diagram showing Browser and CLI flowing through Cloudflare and Caddy to Astro Web and Elysia API backed by SQLite WAL and daily cron backups"
+          class="w-full min-w-[580px] h-auto"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#a8a29a" />
+            </marker>
+          </defs>
+
+          <!-- Clients -->
+          <rect x="16" y="40" width="120" height="52" rx="8" fill="#1d1d1a" stroke="rgba(244,240,234,0.18)" />
+          <text x="76" y="62" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="500">Browser</text>
+          <text x="76" y="80" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">Passkey / SSR</text>
+
+          <rect x="16" y="128" width="120" height="52" rx="8" fill="#1d1d1a" stroke="rgba(244,240,234,0.18)" />
+          <text x="76" y="150" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="500">CLI Binary</text>
+          <text x="76" y="168" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">Device Flow</text>
+
+          <!-- Caddy -->
+          <rect x="196" y="70" width="136" height="80" rx="8" fill="#151513" stroke="#f08067" stroke-opacity="0.7" />
+          <text x="264" y="102" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="600">Caddy</text>
+          <text x="264" y="120" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">:80 / :443 TLS</text>
+          <text x="264" y="136" text-anchor="middle" fill="#f08067" font-size="10" font-family="JetBrains Mono, monospace">Single origin</text>
+
+          <!-- Web -->
+          <rect x="396" y="30" width="150" height="68" rx="8" fill="#1d1d1a" stroke="rgba(244,240,234,0.18)" />
+          <text x="471" y="58" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="500">Astro 7.5 Web</text>
+          <text x="471" y="76" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">:4321 · /*</text>
+
+          <!-- API -->
+          <rect x="396" y="122" width="150" height="68" rx="8" fill="#1d1d1a" stroke="rgba(244,240,234,0.18)" />
+          <text x="471" y="150" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="500">Elysia API</text>
+          <text x="471" y="168" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">:3001 · /api/*</text>
+
+          <!-- SQLite -->
+          <rect x="606" y="102" width="138" height="88" rx="8" fill="#151513" stroke="rgba(244,240,234,0.18)" />
+          <text x="675" y="130" text-anchor="middle" fill="#f4f0ea" font-size="13" font-family="IBM Plex Sans, sans-serif" font-weight="500">bun:sqlite</text>
+          <text x="675" y="148" text-anchor="middle" fill="#a8a29a" font-size="11" font-family="JetBrains Mono, monospace">WAL + Volume</text>
+          <text x="675" y="168" text-anchor="middle" fill="#f08067" font-size="10" font-family="JetBrains Mono, monospace">cron VACUUM INTO</text>
+
+          <!-- Arrows -->
+          <path d="M 136 66 L 194 98" stroke="#a8a29a" stroke-width="1.5" marker-end="url(#arrow)" />
+          <path d="M 136 154 L 194 122" stroke="#a8a29a" stroke-width="1.5" marker-end="url(#arrow)" />
+          <path d="M 332 96 L 394 68" stroke="#a8a29a" stroke-width="1.5" marker-end="url(#arrow)" />
+          <path d="M 332 124 L 394 152" stroke="#a8a29a" stroke-width="1.5" marker-end="url(#arrow)" />
+          <path d="M 471 98 L 471 120" stroke="#a8a29a" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+          <path d="M 546 156 L 604 150" stroke="#a8a29a" stroke-width="1.5" marker-end="url(#arrow)" />
+        </svg>
+      </section>
+
+      <div class="prose prose-invert prose-editorial max-w-none space-y-6">
+        <section>
+          <h2>Why this stack fits a 1 GB RAM VM</h2>
+          <ul>
+            <li><strong>Single-origin reverse proxy (Caddy):</strong> routes <code>/api/*</code> to Elysia and everything else to Astro under one domain. Automatic HTTPS, first-party cookies, zero CORS headaches.</li>
+            <li><strong>In-process database (<code>bun:sqlite</code> + Drizzle):</strong> no external database account or network roundtrips. WAL mode, foreign keys, and idempotent schema initialization run automatically at boot.</li>
+            <li><strong>Zero-build deploys via GHCR:</strong> GitHub Actions runs <code>bun run verify</code>, builds only changed services (<code>paths-filter</code>), and pushes images to <code>ghcr.io</code>. The VPS only runs <code>docker compose pull &amp;&amp; docker compose up -d</code>.</li>
+            <li><strong>Zero-JS published pages:</strong> <code>/post/[id]</code> renders sanitized Markdown server-side in Astro with dynamic Open Graph metadata and no app chrome.</li>
+            <li><strong>Standalone CLI binaries:</strong> cross-compiled with <code>bun build --compile</code> for Linux, macOS, and Windows and attached to GitHub Releases.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>Security &amp; operations</h2>
+          <ul>
+            <li><strong>Passkey-only auth (WebAuthn):</strong> no passwords to store, leak, or reset, and no SMTP server to maintain.</li>
+            <li><strong>Single-user bootstrap:</strong> with <code>ALLOW_SIGNUP=false</code>, only the very first user can register; subsequent sign-ups close automatically.</li>
+            <li><strong>Fail-fast config:</strong> missing <code>DATABASE_PATH</code> or production <code>BETTER_AUTH_SECRET</code> stops the API immediately instead of falling back silently.</li>
+            <li><strong>Defense in depth:</strong> strict CORS origins, IP-based rate limiting on signup and post creation, <code>rehype-sanitize</code> for all user Markdown, and signed <code>__Secure-</code> cookies.</li>
+            <li><strong>Consistent backups:</strong> a daily cron job runs <code>VACUUM INTO</code> against the live SQLite database, compresses with <code>gzip</code>, and retains the last 7 days.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2>What runs where</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th>Choice</th>
+                <th>Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Compute</td>
+                <td>Azure <code>B2ats_v2</code> (2 vCPU, 1 GiB + 2 GiB swap)</td>
+                <td>Plenty for Bun + Astro + Caddy</td>
+              </tr>
+              <tr>
+                <td>Edge / TLS</td>
+                <td>Cloudflare + Caddy 2</td>
+                <td>Automatic Let&apos;s Encrypt + same-origin routing</td>
+              </tr>
+              <tr>
+                <td>Runtime</td>
+                <td>Bun 1.5</td>
+                <td>Monorepo, test runner, linter, formatter, SQLite</td>
+              </tr>
+              <tr>
+                <td>CI/CD</td>
+                <td>GitHub Actions → GHCR + Releases</td>
+                <td>Zero builds on the VPS, 4 CLI binaries</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </main>
+  </div>
+</Layout>

@@ -81,6 +81,7 @@ sqlite.exec(`
 
   CREATE TABLE IF NOT EXISTS "post" (
     "id" TEXT PRIMARY KEY NOT NULL,
+    "slug" TEXT UNIQUE,
     "title" TEXT,
     "content" TEXT NOT NULL,
     "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
@@ -93,5 +94,16 @@ sqlite.exec(`
   CREATE INDEX IF NOT EXISTS "idx_passkey_userId" ON "passkey"("userId");
   CREATE INDEX IF NOT EXISTS "idx_passkey_credentialID" ON "passkey"("credentialID");
 `);
+
+// Safe additive migration for existing SQLite databases created before slugs.
+const postColumns = sqlite.query('PRAGMA table_info("post")').all() as Array<{
+  name: string;
+}>;
+if (!postColumns.some((c) => c.name === "slug")) {
+  sqlite.exec('ALTER TABLE "post" ADD COLUMN "slug" TEXT;');
+}
+sqlite.exec(
+  'CREATE UNIQUE INDEX IF NOT EXISTS "idx_post_slug" ON "post"("slug");',
+);
 
 export const db = drizzle(sqlite, { schema });

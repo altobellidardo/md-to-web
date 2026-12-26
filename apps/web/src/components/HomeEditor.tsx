@@ -29,24 +29,67 @@ import { cn } from "@/lib/utils";
 
 const MarkdownPreview = lazy(() => import("./MarkdownPreview"));
 
-interface HomeEditorProps {
-  initialUser: { id: string; name: string; email: string } | null;
+interface EditingPost {
+  id: string;
+  slug: string | null;
+  title: string | null;
+  content: string;
 }
 
-export function HomeEditor({ initialUser }: HomeEditorProps) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+interface HomeEditorProps {
+  initialUser: { id: string; name: string; email: string } | null;
+  editingPost?: EditingPost | null;
+}
+
+function getLineAnchors(container: HTMLElement) {
+  const nodes = Array.from(
+    container.querySelectorAll<HTMLElement>("[data-line]"),
+  );
+  const anchors: Array<{ line: number; top: number }> = [];
+  const containerRect = container.getBoundingClientRect();
+  for (const el of nodes) {
+    const line = Number(el.dataset.line);
+    if (!Number.isFinite(line) || line <= 0) continue;
+    const top =
+      el.getBoundingClientRect().top - containerRect.top + container.scrollTop;
+    anchors.push({ line, top });
+  }
+  anchors.sort((a, b) => a.line - b.line);
+  return anchors;
+}
+
+export function HomeEditor({
+  initialUser,
+  editingPost = null,
+}: HomeEditorProps) {
+  const isEditing = Boolean(editingPost);
+  const [title, setTitle] = useState(editingPost?.title ?? "");
+  const [slug, setSlug] = useState(editingPost?.slug ?? "");
+  const [content, setContent] = useState(editingPost?.content ?? "");
   const [mode, setMode] = useState<"write" | "split" | "preview">("write");
   const [isZen, setIsZen] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
-  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [savedPost, setSavedPost] = useState<{
+    id: string;
+    slug: string | null;
+  } | null>(null);
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const syncLock = useRef<"editor" | "preview" | null>(null);
 
-  const { clearDraft, saveStatus } = useEditorAutosave(content, setContent);
+  // Only autosave to localStorage when creating a new post (never overwrite draft while editing).
+  const draftSetter = useCallback(
+    (value: string) => {
+      if (!isEditing) setContent(value);
+    },
+    [isEditing],
+  );
+  const { clearDraft, saveStatus } = useEditorAutosave(
+    isEditing ? "" : content,
+    draftSetter,
+  );
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
   const charCount = content.length;
@@ -98,6 +141,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     }
   }, [content, mode, isZen]);
 
+  // AST source-line scroll sync: maps editor line <-> preview [data-line] element offset.
   const handleEditorScroll = () => {
     if (mode !== "split" || syncLock.current === "preview") return;
     const editor = textareaRef.current;
@@ -106,8 +150,35 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     const maxEditor = editor.scrollHeight - editor.clientHeight;
     const maxPreview = preview.scrollHeight - preview.clientHeight;
     if (maxEditor <= 0 || maxPreview <= 0) return;
+
+    const totalLines = Math.max(content.split("\n").length, 1);
+    const style = getComputedStyle(editor);
+    const lineHeight = Number.parseFloat(style.lineHeight) || 23;
+    const padTop = Number.parseFloat(style.paddingTop) || 0;
+    const currentLine = Math.max(
+      1,
+      Math.min(totalLines, (editor.scrollTop - padTop) / lineHeight + 1),
+    );
+
+    const anchors = getLineAnchors(preview);
+    let targetTop = (editor.scrollTop / maxEditor) * maxPreview;
+    if (anchors.length >= 2) {
+      let prev = { line: 1, top: 0 };
+      let next = { line: totalLines, top: maxPreview };
+      for (const a of anchors) {
+        if (a.line <= currentLine) prev = a;
+        if (a.line >= currentLine) {
+          next = a;
+          break;
+        }
+      }
+      const span = next.line - prev.line;
+      const ratio = span > 0 ? (currentLine - prev.line) / span : 0;
+      targetTop = prev.top + ratio * (next.top - prev.top);
+    }
+
     syncLock.current = "editor";
-    preview.scrollTop = (editor.scrollTop / maxEditor) * maxPreview;
+    preview.scrollTop = Math.max(0, Math.min(maxPreview, targetTop));
     requestAnimationFrame(() => {
       syncLock.current = null;
     });
@@ -121,8 +192,33 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     const maxEditor = editor.scrollHeight - editor.clientHeight;
     const maxPreview = preview.scrollHeight - preview.clientHeight;
     if (maxEditor <= 0 || maxPreview <= 0) return;
+
+    const totalLines = Math.max(content.split("\n").length, 1);
+    const style = getComputedStyle(editor);
+    const lineHeight = Number.parseFloat(style.lineHeight) || 23;
+    const padTop = Number.parseFloat(style.paddingTop) || 0;
+
+    const anchors = getLineAnchors(preview);
+    let targetTop = (preview.scrollTop / maxPreview) * maxEditor;
+    if (anchors.length >= 2) {
+      const y = preview.scrollTop;
+      let prev = { line: 1, top: 0 };
+      let next = { line: totalLines, top: maxPreview };
+      for (const a of anchors) {
+        if (a.top <= y) prev = a;
+        if (a.top >= y) {
+          next = a;
+          break;
+        }
+      }
+      const span = next.top - prev.top;
+      const ratio = span > 0 ? (y - prev.top) / span : 0;
+      const targetLine = prev.line + ratio * (next.line - prev.line);
+      targetTop = (targetLine - 1) * lineHeight + padTop;
+    }
+
     syncLock.current = "preview";
-    editor.scrollTop = (preview.scrollTop / maxPreview) * maxEditor;
+    editor.scrollTop = Math.max(0, Math.min(maxEditor, targetTop));
     requestAnimationFrame(() => {
       syncLock.current = null;
     });
@@ -141,9 +237,27 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
 
     setIsPublishing(true);
     try {
+      if (isEditing && editingPost) {
+        const { data, error } = await api.api
+          .posts({ id: editingPost.id })
+          .patch({
+            content,
+            title: title.trim(),
+            slug: slug.trim(),
+          });
+        if (error || !data || !("id" in data)) {
+          toast.error("Failed to save changes.");
+          return;
+        }
+        setSavedPost({ id: data.id, slug: data.slug ?? null });
+        toast.success("Changes saved!");
+        return;
+      }
+
       const { data, error } = await api.api.posts.post({
         content,
         title: title.trim() || undefined,
+        slug: slug.trim() || undefined,
       });
 
       if (error || !data || !("id" in data)) {
@@ -152,7 +266,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
       }
 
       clearDraft();
-      setCreatedId(data.id);
+      setSavedPost({ id: data.id, slug: data.slug ?? null });
       window.dispatchEvent(new CustomEvent("md-to-web:post-published"));
       toast.success("Published!");
     } catch {
@@ -189,13 +303,14 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (createdId) {
-    const postUrl = `${window.location.origin}/post/${createdId}`;
+  if (savedPost) {
+    const routeSegment = savedPost.slug || savedPost.id;
+    const postUrl = `${window.location.origin}/post/${routeSegment}`;
     return (
       <Card className="sheet max-w-xl mx-auto mt-10 p-4 sm:p-6 animate-enter">
         <CardHeader className="text-center">
           <CardTitle className="font-serif text-3xl font-medium tracking-tight text-foreground">
-            Your page is live
+            {isEditing ? "Changes saved" : "Your page is live"}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -226,20 +341,29 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
             </Button>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
-            <a href={`/post/${createdId}`}>
+            <a href={`/post/${routeSegment}`}>
               <Button className="h-10 px-5">Open page</Button>
             </a>
-            <Button
-              variant="outline"
-              className="h-10 px-5"
-              onClick={() => {
-                setCreatedId(null);
-                setTitle("");
-                setContent("");
-              }}
-            >
-              Write another
-            </Button>
+            {isEditing ? (
+              <a href="/dashboard">
+                <Button variant="outline" className="h-10 px-5">
+                  Back to dashboard
+                </Button>
+              </a>
+            ) : (
+              <Button
+                variant="outline"
+                className="h-10 px-5"
+                onClick={() => {
+                  setSavedPost(null);
+                  setTitle("");
+                  setSlug("");
+                  setContent("");
+                }}
+              >
+                Write another
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -262,15 +386,26 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
       >
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 border-b border-border bg-background/40">
-          <Input
-            id="post-title"
-            aria-label="Post title (optional)"
-            placeholder="Untitled note..."
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            maxLength={100}
-            className="w-full sm:w-auto sm:flex-1 sm:max-w-sm h-10 bg-secondary border-border text-sm"
-          />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1">
+            <Input
+              id="post-title"
+              aria-label="Post title (optional)"
+              placeholder="Untitled note..."
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              maxLength={100}
+              className="w-full sm:flex-1 sm:max-w-xs h-10 bg-secondary border-border text-sm"
+            />
+            <Input
+              id="post-slug"
+              aria-label="Custom URL slug (optional)"
+              placeholder="custom-slug (optional)"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              maxLength={80}
+              className="w-full sm:w-44 h-10 bg-secondary border-border font-mono text-xs"
+            />
+          </div>
 
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
             <div
@@ -363,7 +498,13 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
                 disabled={isPublishing || !content.trim()}
               >
                 <Send className="size-3.5 mr-1.5" aria-hidden="true" />
-                {isPublishing ? "Publishing..." : "Publish"}
+                {isPublishing
+                  ? isEditing
+                    ? "Saving..."
+                    : "Publishing..."
+                  : isEditing
+                    ? "Save changes"
+                    : "Publish"}
               </Button>
             </div>
           </div>
@@ -456,12 +597,12 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
               {wordCount} {wordCount === 1 ? "word" : "words"} · {charCount}{" "}
               chars
             </span>
-            {saveStatus === "saving" && (
+            {!isEditing && saveStatus === "saving" && (
               <span className="animate-fade text-muted-foreground">
                 Saving locally…
               </span>
             )}
-            {saveStatus === "saved" && (
+            {!isEditing && saveStatus === "saved" && (
               <span className="inline-flex items-center gap-1 text-primary/90 animate-fade">
                 <Check className="size-3" aria-hidden="true" />
                 Saved locally
@@ -473,7 +614,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
             <kbd className="font-mono px-1.5 py-0.5 rounded bg-secondary border border-border text-[11px] text-foreground">
               Ctrl+Enter
             </kbd>{" "}
-            to publish
+            to {isEditing ? "save" : "publish"}
           </span>
         </div>
       </div>

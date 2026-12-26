@@ -81,6 +81,7 @@ export const passkey = sqliteTable(
 
 export const post = sqliteTable("post", {
   id: text("id").primaryKey(),
+  slug: text("slug").unique(),
   title: text("title"),
   content: text("content").notNull(),
   userId: text("userId")
