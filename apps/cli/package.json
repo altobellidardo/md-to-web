@@ -1,0 +1,20 @@
+{
+  "name": "@md-to-web/cli",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "md-to-web": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "bun src/index.ts",
+    "compile": "bun build --compile src/index.ts --outfile dist/md-to-web"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.4.0",
+    "@elysiajs/eden": "^1.4.9",
+    "@md-to-web/api": "workspace:*",
+    "commander": "^14.0.3",
+    "picocolors": "^1.1.1"
+  }
+}

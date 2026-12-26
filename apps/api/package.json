@@ -1,0 +1,25 @@
+{
+  "name": "@md-to-web/api",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/db/schema.ts"
+  },
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "start": "bun src/index.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@elysiajs/cors": "^1.4.2",
+    "better-auth": "^1.6.11",
+    "drizzle-orm": "^0.45.2",
+    "elysia": "^1.4.28"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.12",
+    "drizzle-kit": "^0.31.10"
+  }
+}

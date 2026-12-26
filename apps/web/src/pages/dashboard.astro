@@ -1,0 +1,33 @@
+---
+import { DashboardClient } from '@/components/DashboardClient'
+import { NavBar } from '@/components/NavBar'
+import Layout from '@/layouts/Layout.astro'
+import { getServerApiUrl } from '@/lib/api'
+import { getServerSession } from '@/lib/session'
+
+const cookie = Astro.request.headers.get('cookie')
+const user = await getServerSession(cookie)
+
+if (!user) {
+  return Astro.redirect('/auth/login?next=/dashboard')
+}
+
+let posts: Array<{ id: string; title: string | null; createdAt: string }> = []
+const res = await fetch(`${getServerApiUrl()}/api/posts`, {
+  headers: cookie ? { Cookie: cookie } : undefined
+})
+if (res.ok) {
+  posts = await res.json()
+}
+---
+
+<Layout title="Dashboard — md to web">
+  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-8">
+    <NavBar client:load initialUser={user} />
+    <div class="flex items-center justify-between">
+      <h1 class="text-3xl font-semibold tracking-tight">Your posts</h1>
+      <a href="/" class="text-sm text-primary hover:underline">New post</a>
+    </div>
+    <DashboardClient client:load initialPosts={posts} />
+  </main>
+</Layout>

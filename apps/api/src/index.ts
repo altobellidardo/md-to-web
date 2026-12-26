@@ -1,0 +1,283 @@
+import { cors } from "@elysiajs/cors";
+import { desc, eq } from "drizzle-orm";
+import { Elysia, t } from "elysia";
+import { auth } from "./auth.ts";
+import { db } from "./db/index.ts";
+import { post } from "./db/schema.ts";
+import { allowedOrigins, env } from "./env.ts";
+
+const VERSION = "0.2.0";
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 10;
+const CLI_AUTH_TTL_MS = 5 * 60_000;
+
+const rateLimitMap = new Map<string, number[]>();
+const cliAuthMap = new Map<
+  string,
+  { token: string | null; expiresAt: number }
+>();
+
+// Periodic cleanup to keep in-memory maps bounded on long-running VPS processes.
+function pruneStores() {
+  const now = Date.now();
+  for (const [key, timestamps] of rateLimitMap.entries()) {
+    const recent = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+    if (recent.length === 0) {
+      rateLimitMap.delete(key);
+    } else {
+      rateLimitMap.set(key, recent);
+    }
+  }
+  for (const [code, entry] of cliAuthMap.entries()) {
+    if (now > entry.expiresAt) {
+      cliAuthMap.delete(code);
+    }
+  }
+}
+
+const cleanupTimer = setInterval(pruneStores, 60_000);
+if (typeof cleanupTimer === "object" && "unref" in cleanupTimer) {
+  cleanupTimer.unref();
+}
+
+function generatePostId(): string {
+  return crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+}
+
+export const app = new Elysia()
+  .use(
+    cors({
+      origin: allowedOrigins,
+      credentials: true,
+      allowedHeaders: ["Content-Type", "Authorization"],
+    }),
+  )
+  .mount(auth.handler)
+  .macro({
+    auth: {
+      async resolve({ request: { headers }, status }) {
+        const result = await auth.api.getSession({ headers });
+        if (!result) {
+          return status(401, { error: "Unauthorized" });
+        }
+        return {
+          user: result.user,
+          session: result.session,
+        };
+      },
+    },
+  })
+  .get("/api/health", () => ({ ok: true, version: VERSION }))
+  .get("/api/status", () => ({ status: "operational", version: VERSION }))
+  .post("/api/cli-auth/init", () => {
+    const code = crypto.randomUUID();
+    cliAuthMap.set(code, {
+      token: null,
+      expiresAt: Date.now() + CLI_AUTH_TTL_MS,
+    });
+    return { code };
+  })
+  .get(
+    "/api/cli-auth/poll",
+    ({ query: { code }, set }) => {
+      const entry = cliAuthMap.get(code);
+      if (!entry) {
+        set.status = 404;
+        return { error: "Code not found or expired" };
+      }
+      if (Date.now() > entry.expiresAt) {
+        cliAuthMap.delete(code);
+        set.status = 404;
+        return { error: "Code expired" };
+      }
+      if (entry.token) {
+        cliAuthMap.delete(code);
+        return { status: "authorized" as const, token: entry.token };
+      }
+      return { status: "pending" as const };
+    },
+    {
+      query: t.Object({
+        code: t.String({ minLength: 1 }),
+      }),
+    },
+  )
+  .post(
+    "/api/cli-auth/confirm",
+    ({ body: { code }, session, set }) => {
+      const entry = cliAuthMap.get(code);
+      if (!entry) {
+        set.status = 404;
+        return { error: "Code not found or expired" };
+      }
+      if (Date.now() > entry.expiresAt) {
+        cliAuthMap.delete(code);
+        set.status = 404;
+        return { error: "Code expired" };
+      }
+      cliAuthMap.set(code, { ...entry, token: session.token });
+      return { success: true };
+    },
+    {
+      auth: true,
+      body: t.Object({
+        code: t.String({ minLength: 1 }),
+      }),
+    },
+  )
+  .get("/api/posts/:id", async ({ params: { id }, set }) => {
+    const [found] = await db
+      .select({
+        id: post.id,
+        title: post.title,
+        content: post.content,
+        userId: post.userId,
+        createdAt: post.createdAt,
+        updatedAt: post.updatedAt,
+      })
+      .from(post)
+      .where(eq(post.id, id))
+      .limit(1);
+
+    if (!found) {
+      set.status = 404;
+      return { error: "Post not found" };
+    }
+    return found;
+  })
+  .get(
+    "/api/posts",
+    async ({ user }) => {
+      return db
+        .select({
+          id: post.id,
+          title: post.title,
+          content: post.content,
+          userId: post.userId,
+          createdAt: post.createdAt,
+          updatedAt: post.updatedAt,
+        })
+        .from(post)
+        .where(eq(post.userId, user.id))
+        .orderBy(desc(post.createdAt));
+    },
+    {
+      auth: true,
+    },
+  )
+  .post(
+    "/api/posts",
+    async ({ body, set, user }) => {
+      const now = Date.now();
+      const recent = (rateLimitMap.get(user.id) ?? []).filter(
+        (ts) => now - ts < RATE_LIMIT_WINDOW_MS,
+      );
+      if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
+        set.status = 429;
+        return { error: "Too many requests. Please wait a minute." };
+      }
+      recent.push(now);
+      rateLimitMap.set(user.id, recent);
+
+      const nowDate = new Date(now);
+      const [created] = await db
+        .insert(post)
+        .values({
+          id: generatePostId(),
+          title: body.title?.trim() || null,
+          content: body.content,
+          userId: user.id,
+          createdAt: nowDate,
+          updatedAt: nowDate,
+        })
+        .returning();
+
+      set.status = 201;
+      return created;
+    },
+    {
+      auth: true,
+      body: t.Object({
+        content: t.String({ minLength: 1, maxLength: 100_000 }),
+        title: t.Optional(t.String({ maxLength: 100 })),
+      }),
+    },
+  )
+  .patch(
+    "/api/posts/:id",
+    async ({ params: { id }, body, user, set }) => {
+      const [existing] = await db
+        .select({ id: post.id, userId: post.userId })
+        .from(post)
+        .where(eq(post.id, id))
+        .limit(1);
+
+      if (!existing) {
+        set.status = 404;
+        return { error: "Post not found" };
+      }
+      if (existing.userId !== user.id) {
+        set.status = 403;
+        return { error: "Unauthorized: You don't own this post" };
+      }
+
+      const [updated] = await db
+        .update(post)
+        .set({
+          ...(body.content !== undefined ? { content: body.content } : {}),
+          ...(body.title !== undefined
+            ? { title: body.title.trim() || null }
+            : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(post.id, id))
+        .returning();
+
+      return updated;
+    },
+    {
+      auth: true,
+      body: t.Object({
+        content: t.Optional(t.String({ minLength: 1, maxLength: 100_000 })),
+        title: t.Optional(t.String({ maxLength: 100 })),
+      }),
+    },
+  )
+  .delete(
+    "/api/posts/:id",
+    async ({ params: { id }, user, set }) => {
+      const [existing] = await db
+        .select({ id: post.id, userId: post.userId })
+        .from(post)
+        .where(eq(post.id, id))
+        .limit(1);
+
+      if (!existing) {
+        set.status = 404;
+        return { error: "Post not found" };
+      }
+      if (existing.userId !== user.id) {
+        set.status = 403;
+        return { error: "Unauthorized: You don't own this post" };
+      }
+
+      await db.delete(post).where(eq(post.id, id));
+      return { success: true };
+    },
+    {
+      auth: true,
+    },
+  )
+  .all("*", ({ set }) => {
+    set.status = 404;
+    return { error: "Not found" };
+  });
+
+export type App = typeof app;
+
+if (import.meta.main) {
+  app.listen(env.port);
+  console.log(
+    `md-to-web API listening on http://localhost:${app.server?.port ?? env.port}`,
+  );
+}

@@ -1,0 +1,16 @@
+---
+import { CliAuthCard } from '@/components/CliAuthCard'
+import { NavBar } from '@/components/NavBar'
+import Layout from '@/layouts/Layout.astro'
+import { getServerSession } from '@/lib/session'
+
+const user = await getServerSession(Astro.request.headers.get('cookie'))
+const code = Astro.url.searchParams.get('code') ?? ''
+---
+
+<Layout title="Authorize CLI — md to web">
+  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-12">
+    <NavBar client:load initialUser={user} />
+    <CliAuthCard client:load code={code} isAuthenticated={Boolean(user)} />
+  </main>
+</Layout>

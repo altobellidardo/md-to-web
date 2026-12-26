@@ -1,0 +1,39 @@
+---
+import { Toaster } from 'sonner'
+import '@/styles/global.css'
+
+interface Props {
+  title?: string
+  description?: string
+  ogTitle?: string
+  ogDescription?: string
+}
+
+const {
+  title = 'md to web — Instant Markdown Publishing',
+  description = 'Publish Markdown files to clean, shareable web pages from your browser or CLI.',
+  ogTitle = title,
+  ogDescription = description
+} = Astro.props
+---
+
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={ogTitle} />
+    <meta property="og:description" content={ogDescription} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={ogTitle} />
+    <meta name="twitter:description" content={ogDescription} />
+  </head>
+  <body class="bg-background text-foreground min-h-screen antialiased">
+    <slot />
+    <Toaster client:load position="bottom-right" theme="dark" richColors />
+  </body>
+</html>

@@ -1,0 +1,12 @@
+---
+import { AuthForm } from '@/components/AuthForm'
+import { NavBar } from '@/components/NavBar'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout title="Sign in — md to web">
+  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-12">
+    <NavBar client:load />
+    <AuthForm client:load mode="login" />
+  </main>
+</Layout>

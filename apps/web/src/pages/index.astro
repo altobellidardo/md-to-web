@@ -1,0 +1,18 @@
+---
+import { HomeEditor } from '@/components/HomeEditor'
+import { NavBar } from '@/components/NavBar'
+import Layout from '@/layouts/Layout.astro'
+import { getServerSession } from '@/lib/session'
+
+const user = await getServerSession(Astro.request.headers.get('cookie'))
+---
+
+<Layout>
+  <main class="max-w-6xl mx-auto px-6 pb-16 flex flex-col gap-8">
+    <NavBar client:load initialUser={user} />
+    <HomeEditor client:load initialUser={user} />
+    <footer class="pt-8 border-t border-white/5 text-center text-xs text-muted-foreground">
+      md to web · publish Markdown from the browser or CLI
+    </footer>
+  </main>
+</Layout>
