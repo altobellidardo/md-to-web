@@ -179,7 +179,7 @@ export const app = new Elysia()
   )
   .post(
     "/api/cli-auth/confirm",
-    ({ body: { code }, session, set }) => {
+    ({ body: { code }, request: { headers }, session, set }) => {
       const entry = cliAuthMap.get(code);
       if (!entry) {
         set.status = 404;
@@ -190,7 +190,13 @@ export const app = new Elysia()
         set.status = 404;
         return { error: "Code expired" };
       }
-      cliAuthMap.set(code, { ...entry, token: session.token });
+      // Forward the exact signed session cookie (handles both HTTP and __Secure- HTTPS cookies).
+      const cookieHeader = headers.get("cookie") ?? "";
+      const match = cookieHeader.match(
+        /(?:__Secure-)?better-auth\.session_token=[^;\s]+/,
+      );
+      const token = match ? match[0] : session.token;
+      cliAuthMap.set(code, { ...entry, token });
       return { success: true };
     },
     {

@@ -62,10 +62,13 @@ function saveConfig(cfg: Config) {
 }
 
 function createClient(cfg: Config) {
+  const cookieHeader = cfg.sessionToken
+    ? cfg.sessionToken.includes("=")
+      ? cfg.sessionToken
+      : `better-auth.session_token=${cfg.sessionToken}`
+    : undefined;
   return treaty<App>(cfg.apiUrl, {
-    headers: cfg.sessionToken
-      ? { Cookie: `better-auth.session_token=${cfg.sessionToken}` }
-      : undefined,
+    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
   });
 }
 
@@ -95,9 +98,14 @@ function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "object" && "value" in error) {
     const value = (error as { value?: unknown }).value;
+    if (typeof value === "string") return value;
     if (typeof value === "object" && value && "error" in value) {
       return String((value as { error: unknown }).error);
     }
+    if (typeof value === "object" && value && "message" in value) {
+      return String((value as { message: unknown }).message);
+    }
+    return JSON.stringify(value);
   }
   return JSON.stringify(error);
 }
