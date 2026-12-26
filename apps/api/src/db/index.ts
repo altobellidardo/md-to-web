@@ -65,6 +65,20 @@ sqlite.exec(`
     "updatedAt" INTEGER
   );
 
+  CREATE TABLE IF NOT EXISTS "passkey" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "name" TEXT,
+    "publicKey" TEXT NOT NULL,
+    "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+    "credentialID" TEXT NOT NULL,
+    "counter" INTEGER NOT NULL,
+    "deviceType" TEXT NOT NULL,
+    "backedUp" INTEGER NOT NULL,
+    "transports" TEXT,
+    "createdAt" INTEGER,
+    "aaguid" TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS "post" (
     "id" TEXT PRIMARY KEY NOT NULL,
     "title" TEXT,
@@ -76,6 +90,8 @@ sqlite.exec(`
 
   CREATE INDEX IF NOT EXISTS "idx_post_userId" ON "post"("userId");
   CREATE INDEX IF NOT EXISTS "idx_session_userId" ON "session"("userId");
+  CREATE INDEX IF NOT EXISTS "idx_passkey_userId" ON "passkey"("userId");
+  CREATE INDEX IF NOT EXISTS "idx_passkey_credentialID" ON "passkey"("credentialID");
 `);
 
 export const db = drizzle(sqlite, { schema });

@@ -6,29 +6,49 @@ process.env.FRONTEND_URL = "http://localhost:4321";
 process.env.BETTER_AUTH_SECRET = "test-secret-for-unit-tests-at-least-32-chars";
 
 const { app } = await import("./index.ts");
+const { db } = await import("./db/index.ts");
+const { session: sessionTable, user: userTable } =
+  await import("./db/schema.ts");
 
 let sessionCookie = "";
 let postId = "";
 
 describe("md-to-web API", () => {
   beforeAll(async () => {
-    const signUpRes = await app.handle(
-      new Request("http://localhost:3001/api/auth/sign-up/email", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: "http://localhost:4321",
-        },
-        body: JSON.stringify({
-          name: "Test User",
-          email: "test@example.com",
-          password: "supersecretpassword",
-        }),
-      }),
+    const now = new Date();
+    const userId = crypto.randomUUID();
+    const token = crypto.randomUUID().replaceAll("-", "");
+
+    await db.insert(userTable).values({
+      id: userId,
+      name: "Test User",
+      email: "test@example.com",
+      emailVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    await db.insert(sessionTable).values({
+      id: crypto.randomUUID(),
+      userId,
+      token,
+      expiresAt: new Date(Date.now() + 3600_000),
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    // Sign session cookie with HMAC-SHA256 using Better Auth's cookie signing format.
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(process.env.BETTER_AUTH_SECRET!),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
     );
-    expect(signUpRes.status).toBe(200);
-    const setCookie = signUpRes.headers.get("set-cookie") ?? "";
-    sessionCookie = setCookie.split(";")[0] ?? "";
+    const sigBuf = await crypto.subtle.sign("HMAC", key, encoder.encode(token));
+    const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+    sessionCookie = `better-auth.session_token=${encodeURIComponent(`${token}.${sigB64}`)}`;
     expect(sessionCookie.length).toBeGreaterThan(0);
   });
 
@@ -52,6 +72,34 @@ describe("md-to-web API", () => {
     };
     expect(typeof data.allowSignup).toBe("boolean");
     expect(typeof data.postCount).toBe("number");
+  });
+
+  test("POST /api/auth/passkey-signup-init creates a context token and rejects duplicate email", async () => {
+    const okRes = await app.handle(
+      new Request("http://localhost:3001/api/auth/passkey-signup-init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "New User",
+          email: "newuser@example.com",
+        }),
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    const okData = (await okRes.json()) as { context: string };
+    expect(typeof okData.context).toBe("string");
+
+    const dupRes = await app.handle(
+      new Request("http://localhost:3001/api/auth/passkey-signup-init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Duplicate",
+          email: "test@example.com",
+        }),
+      }),
+    );
+    expect(dupRes.status).toBe(409);
   });
 
   test("PATCH /api/me updates the authenticated user name", async () => {

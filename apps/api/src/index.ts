@@ -5,6 +5,7 @@ import { auth } from "./auth.ts";
 import { db } from "./db/index.ts";
 import { post, user as userTable } from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
+import { createPendingSignup, prunePendingSignups } from "./signup-store.ts";
 
 const VERSION = "0.2.0";
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -33,6 +34,7 @@ function pruneStores() {
       cliAuthMap.delete(code);
     }
   }
+  prunePendingSignups(now);
 }
 
 const cleanupTimer = setInterval(pruneStores, 60_000);
@@ -68,6 +70,41 @@ export const app = new Elysia()
     },
   })
   .get("/api/health", () => ({ ok: true, version: VERSION }))
+  .post(
+    "/api/auth/passkey-signup-init",
+    async ({ body, set }) => {
+      if (!env.allowSignup) {
+        set.status = 403;
+        return { error: "Registration is disabled on this instance" };
+      }
+      const email = body.email.trim().toLowerCase();
+      const name = body.name.trim();
+      if (!name) {
+        set.status = 400;
+        return { error: "Name is required" };
+      }
+      const [existing] = await db
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(eq(userTable.email, email))
+        .limit(1);
+      if (existing) {
+        set.status = 409;
+        return {
+          error:
+            "An account with this email already exists. Sign in with your passkey.",
+        };
+      }
+      const context = createPendingSignup(name, email);
+      return { context };
+    },
+    {
+      body: t.Object({
+        name: t.String({ minLength: 1, maxLength: 80 }),
+        email: t.String({ format: "email" }),
+      }),
+    },
+  )
   .get("/api/status", async () => {
     const [row] = await db.select({ value: count() }).from(post);
     return {

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const user = sqliteTable("user", {
   id: text("id").primaryKey(),
@@ -56,6 +56,29 @@ export const verification = sqliteTable("verification", {
   updatedAt: integer("updatedAt", { mode: "timestamp_ms" }),
 });
 
+export const passkey = sqliteTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("publicKey").notNull(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text("credentialID").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("deviceType").notNull(),
+    backedUp: integer("backedUp", { mode: "boolean" }).notNull(),
+    transports: text("transports"),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }),
+    aaguid: text("aaguid"),
+  },
+  (table) => [
+    index("idx_passkey_userId").on(table.userId),
+    index("idx_passkey_credentialID").on(table.credentialID),
+  ],
+);
+
 export const post = sqliteTable("post", {
   id: text("id").primaryKey(),
   title: text("title"),
@@ -69,4 +92,5 @@ export const post = sqliteTable("post", {
 
 export type User = typeof user.$inferSelect;
 export type Session = typeof session.$inferSelect;
+export type Passkey = typeof passkey.$inferSelect;
 export type Post = typeof post.$inferSelect;
