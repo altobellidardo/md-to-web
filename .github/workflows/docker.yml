@@ -108,35 +108,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
-
-  deploy:
-    needs: [changes, verify, docker-api, docker-web]
-    if: |
-      always() &&
-      needs.verify.result == 'success' &&
-      (needs.docker-api.result == 'success' || needs.docker-api.result == 'skipped') &&
-      (needs.docker-web.result == 'success' || needs.docker-web.result == 'skipped') &&
-      (needs.docker-api.result == 'success' || needs.docker-web.result == 'success')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy to VPS over SSH
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          DEPLOY_API: ${{ needs.docker-api.result == 'success' }}
-          DEPLOY_WEB: ${{ needs.docker-web.result == 'success' }}
-        run: |
-          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ] || [ -z "$VPS_SSH_KEY" ]; then
-            echo "Skipping auto-deploy: add VPS_HOST, VPS_USER, and VPS_SSH_KEY secrets to enable it."
-            exit 0
-          fi
-          mkdir -p ~/.ssh
-          echo "$VPS_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
-          SERVICES=""
-          [ "$DEPLOY_API" = "true" ] && SERVICES="$SERVICES api"
-          [ "$DEPLOY_WEB" = "true" ] && SERVICES="$SERVICES web"
-          ssh -i ~/.ssh/deploy_key "$VPS_USER@$VPS_HOST" \
-            "cd /opt/md-to-web && git pull --ff-only && sudo docker compose pull$SERVICES && sudo docker compose up -d$SERVICES && sudo docker image prune -f"

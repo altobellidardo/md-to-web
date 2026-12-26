@@ -8,12 +8,13 @@ const [user, status] = await Promise.all([
   getServerSession(Astro.request.headers.get("cookie")),
   getServerStatus(),
 ]);
+const origin = Astro.url.origin;
 ---
 
 <Layout>
   <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
     <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
-    <main id="main-content" class="flex flex-col gap-6">
+    <main id="main-content" class="flex flex-col gap-8">
       <div class="space-y-1.5 animate-enter">
         <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
           Write Markdown, publish a clean link.
@@ -23,6 +24,28 @@ const [user, status] = await Promise.all([
         </p>
       </div>
       <HomeEditor client:load initialUser={user} />
+
+      <section
+        aria-labelledby="cli-heading"
+        class="sheet rounded-xl p-5 sm:p-7 space-y-4 animate-enter-delayed"
+      >
+        <div class="space-y-1">
+          <h2 id="cli-heading" class="font-serif text-2xl font-medium tracking-tight text-foreground">
+            Publish from the terminal
+          </h2>
+          <p class="text-sm text-muted-foreground">
+            Requires <a href="https://bun.sh" target="_blank" rel="noopener noreferrer" class="text-primary underline">Bun</a>. Clone the repo and link the CLI to this instance.
+          </p>
+        </div>
+        <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`git clone https://github.com/altobellidardo/md-to-web.git
+cd md-to-web && bun install
+bun run cli -- config --url ${origin}
+bun run cli -- login
+bun run cli -- deploy README.md --title "My Notes"`}</code></pre>
+        <p class="text-xs text-muted-foreground">
+          Run <code class="font-mono px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">bun run cli -- --help</code> for <code class="font-mono text-foreground">list</code>, <code class="font-mono text-foreground">update</code>, <code class="font-mono text-foreground">delete</code>, and <code class="font-mono text-foreground">--json</code> flags.
+        </p>
+      </section>
     </main>
     <footer class="pt-6 border-t border-border text-center text-xs text-muted-foreground tabular-nums">
       <span id="live-post-count" data-count={status.postCount}>
