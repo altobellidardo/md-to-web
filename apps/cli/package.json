@@ -11,10 +11,10 @@
     "compile": "bun build --compile src/index.ts --outfile dist/md-to-web"
   },
   "dependencies": {
-    "@clack/prompts": "^1.4.0",
+    "@clack/prompts": "^1.9.0",
     "@elysiajs/eden": "^1.4.9",
     "@md-to-web/api": "workspace:*",
-    "commander": "^14.0.3",
+    "commander": "^15.1.0",
     "picocolors": "^1.1.1"
   }
 }
