@@ -6,15 +6,31 @@ export interface SessionUser {
   email: string;
 }
 
-export async function getServerAllowSignup(): Promise<boolean> {
+export interface ServerStatus {
+  allowSignup: boolean;
+  postCount: number;
+}
+
+export async function getServerStatus(): Promise<ServerStatus> {
   try {
     const res = await fetch(`${getServerApiUrl()}/api/status`);
-    if (!res.ok) return true;
-    const data = (await res.json()) as { allowSignup?: boolean };
-    return data.allowSignup !== false;
+    if (!res.ok) return { allowSignup: true, postCount: 0 };
+    const data = (await res.json()) as {
+      allowSignup?: boolean;
+      postCount?: number;
+    };
+    return {
+      allowSignup: data.allowSignup !== false,
+      postCount: typeof data.postCount === "number" ? data.postCount : 0,
+    };
   } catch {
-    return true;
+    return { allowSignup: true, postCount: 0 };
   }
+}
+
+export async function getServerAllowSignup(): Promise<boolean> {
+  const status = await getServerStatus();
+  return status.allowSignup;
 }
 
 export async function getServerSession(

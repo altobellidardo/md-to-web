@@ -41,13 +41,33 @@ describe("md-to-web API", () => {
     expect(data.ok).toBe(true);
   });
 
-  test("GET /api/status exposes allowSignup flag", async () => {
+  test("GET /api/status exposes allowSignup flag and postCount", async () => {
     const res = await app.handle(
       new Request("http://localhost:3001/api/status"),
     );
     expect(res.status).toBe(200);
-    const data = (await res.json()) as { allowSignup: boolean };
+    const data = (await res.json()) as {
+      allowSignup: boolean;
+      postCount: number;
+    };
     expect(typeof data.allowSignup).toBe("boolean");
+    expect(typeof data.postCount).toBe("number");
+  });
+
+  test("PATCH /api/me updates the authenticated user name", async () => {
+    const res = await app.handle(
+      new Request("http://localhost:3001/api/me", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({ name: "Updated Name" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { name: string };
+    expect(data.name).toBe("Updated Name");
   });
 
   test("POST /api/posts requires authentication", async () => {

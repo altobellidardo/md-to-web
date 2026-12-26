@@ -34,8 +34,14 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  const syncLock = useRef<"editor" | "preview" | null>(null);
 
-  const { clearDraft } = useEditorAutosave(content, setContent);
+  const { clearDraft, saveStatus } = useEditorAutosave(content, setContent);
+
+  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const charCount = content.length;
 
   useEffect(() => {
     if (!isZen) return;
@@ -46,8 +52,48 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isZen]);
 
-  const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
-  const charCount = content.length;
+  // Auto-grow textarea height in non-zen Write mode so there is no inner scrollbar.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    if (mode === "write" && !isZen) {
+      el.style.height = "auto";
+      const minHeight = Math.round(window.innerHeight * 0.56);
+      el.style.height = `${Math.max(el.scrollHeight, minHeight)}px`;
+    } else {
+      el.style.height = "";
+    }
+  }, [content, mode, isZen]);
+
+  const handleEditorScroll = () => {
+    if (mode !== "split" || syncLock.current === "preview") return;
+    const editor = textareaRef.current;
+    const preview = previewScrollRef.current;
+    if (!editor || !preview) return;
+    const maxEditor = editor.scrollHeight - editor.clientHeight;
+    const maxPreview = preview.scrollHeight - preview.clientHeight;
+    if (maxEditor <= 0 || maxPreview <= 0) return;
+    syncLock.current = "editor";
+    preview.scrollTop = (editor.scrollTop / maxEditor) * maxPreview;
+    requestAnimationFrame(() => {
+      syncLock.current = null;
+    });
+  };
+
+  const handlePreviewScroll = () => {
+    if (mode !== "split" || syncLock.current === "editor") return;
+    const editor = textareaRef.current;
+    const preview = previewScrollRef.current;
+    if (!editor || !preview) return;
+    const maxEditor = editor.scrollHeight - editor.clientHeight;
+    const maxPreview = preview.scrollHeight - preview.clientHeight;
+    if (maxEditor <= 0 || maxPreview <= 0) return;
+    syncLock.current = "preview";
+    editor.scrollTop = (preview.scrollTop / maxPreview) * maxEditor;
+    requestAnimationFrame(() => {
+      syncLock.current = null;
+    });
+  };
 
   const handlePublish = async () => {
     if (!content.trim()) {
@@ -112,7 +158,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
   if (createdId) {
     const postUrl = `${window.location.origin}/post/${createdId}`;
     return (
-      <Card className="sheet max-w-xl mx-auto mt-10 p-4 sm:p-6">
+      <Card className="sheet max-w-xl mx-auto mt-10 p-4 sm:p-6 animate-enter">
         <CardHeader className="text-center">
           <CardTitle className="font-serif text-3xl font-medium tracking-tight text-foreground">
             Your page is live
@@ -120,7 +166,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
         </CardHeader>
         <CardContent className="space-y-6">
           <p className="text-center text-sm text-muted-foreground">
-            Share this link anywhere. Anyone can read it with zero scripts.
+            Share this link anywhere. It opens as a standalone reading page.
           </p>
           <div className="flex items-center gap-2 bg-background border border-input rounded-lg p-1.5">
             <label htmlFor="published-url" className="sr-only">
@@ -170,8 +216,8 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
     <section
       aria-label="Markdown editor"
       className={cn(
-        "w-full flex flex-col gap-3",
-        isZen && "fixed inset-0 z-50 bg-background p-0 gap-0",
+        "w-full flex flex-col gap-3 animate-enter-delayed",
+        isZen && "fixed inset-0 z-50 bg-background p-0 gap-0 animate-fade",
       )}
     >
       <div
@@ -278,7 +324,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
               </Button>
               <Button
                 size="sm"
-                className="h-10 px-4 font-medium"
+                className="h-10 px-4 font-medium active:scale-[0.98] transition-transform"
                 onClick={handlePublish}
                 disabled={isPublishing || !content.trim()}
               >
@@ -292,16 +338,17 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
         {/* Editor / Split / Preview body */}
         {mode === "write" ? (
           <Textarea
+            ref={textareaRef}
             id="post-content"
             aria-label="Markdown content"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={"# Hello world\n\nStart writing in Markdown..."}
             className={cn(
-              "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0",
+              "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0 animate-fade",
               isZen
-                ? "flex-1 min-h-0 text-base leading-[1.75] px-6 sm:px-[max(2rem,calc((100%-78ch)/2))] py-8 sm:py-12"
-                : "min-h-[56vh]",
+                ? "flex-1 min-h-0 overflow-y-auto text-base leading-[1.75] px-6 sm:px-[max(2rem,calc((100%-78ch)/2))] py-8 sm:py-12"
+                : "min-h-[56vh] overflow-hidden",
             )}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -313,20 +360,19 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
         ) : mode === "split" ? (
           <div
             className={cn(
-              "grid grid-cols-1 md:grid-cols-2 min-h-0",
-              isZen ? "flex-1 h-full" : "min-h-[56vh]",
+              "grid grid-cols-1 md:grid-cols-2 min-h-0 animate-fade",
+              isZen ? "flex-1 h-full" : "h-[62vh]",
             )}
           >
             <Textarea
+              ref={textareaRef}
               id="post-content"
               aria-label="Markdown content"
               value={content}
               onChange={(e) => setContent(e.target.value)}
+              onScroll={handleEditorScroll}
               placeholder={"# Hello world\n\nStart writing in Markdown..."}
-              className={cn(
-                "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 border-b md:border-b-0 md:border-r border-border bg-transparent p-5 sm:p-6 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0",
-                isZen ? "h-full min-h-0" : "min-h-[38vh] md:min-h-[56vh]",
-              )}
+              className="h-full min-h-0 font-mono text-sm leading-[1.65] resize-none rounded-none border-0 border-b md:border-b-0 md:border-r border-border bg-transparent p-5 sm:p-6 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0"
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                   e.preventDefault();
@@ -335,10 +381,9 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
               }}
             />
             <div
-              className={cn(
-                "p-5 sm:p-8 overflow-y-auto custom-scrollbar min-w-0",
-                isZen ? "h-full min-h-0" : "min-h-[38vh] md:min-h-[56vh]",
-              )}
+              ref={previewScrollRef}
+              onScroll={handlePreviewScroll}
+              className="h-full min-h-0 p-5 sm:p-8 overflow-y-auto custom-scrollbar min-w-0"
             >
               <Suspense
                 fallback={
@@ -354,7 +399,7 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
         ) : (
           <div
             className={cn(
-              "p-6 sm:p-10 overflow-y-auto custom-scrollbar",
+              "p-6 sm:p-10 overflow-y-auto custom-scrollbar animate-fade",
               isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
             )}
           >
@@ -372,11 +417,25 @@ export function HomeEditor({ initialUser }: HomeEditorProps) {
 
         {/* Quiet status strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-t border-border text-xs text-muted-foreground tabular-nums">
-          <span>
-            {wordCount} {wordCount === 1 ? "word" : "words"} · {charCount} chars
-          </span>
+          <div className="flex items-center gap-3">
+            <span>
+              {wordCount} {wordCount === 1 ? "word" : "words"} · {charCount}{" "}
+              chars
+            </span>
+            {saveStatus === "saving" && (
+              <span className="animate-fade text-muted-foreground">
+                Saving locally…
+              </span>
+            )}
+            {saveStatus === "saved" && (
+              <span className="inline-flex items-center gap-1 text-primary/90 animate-fade">
+                <Check className="size-3" aria-hidden="true" />
+                Saved locally
+              </span>
+            )}
+          </div>
           <span className="hidden sm:inline">
-            Draft saved locally · Press{" "}
+            Press{" "}
             <kbd className="font-mono px-1.5 py-0.5 rounded bg-secondary border border-border text-[11px] text-foreground">
               Ctrl+Enter
             </kbd>{" "}

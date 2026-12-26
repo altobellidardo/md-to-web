@@ -1,9 +1,9 @@
 import { cors } from "@elysiajs/cors";
-import { desc, eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { auth } from "./auth.ts";
 import { db } from "./db/index.ts";
-import { post } from "./db/schema.ts";
+import { post, user as userTable } from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
 
 const VERSION = "0.2.0";
@@ -68,11 +68,41 @@ export const app = new Elysia()
     },
   })
   .get("/api/health", () => ({ ok: true, version: VERSION }))
-  .get("/api/status", () => ({
-    status: "operational",
-    version: VERSION,
-    allowSignup: env.allowSignup,
-  }))
+  .get("/api/status", async () => {
+    const [row] = await db.select({ value: count() }).from(post);
+    return {
+      status: "operational",
+      version: VERSION,
+      allowSignup: env.allowSignup,
+      postCount: row?.value ?? 0,
+    };
+  })
+  .patch(
+    "/api/me",
+    async ({ body, user, set }) => {
+      const name = body.name.trim();
+      if (!name) {
+        set.status = 400;
+        return { error: "Name cannot be empty" };
+      }
+      const [updated] = await db
+        .update(userTable)
+        .set({ name, updatedAt: new Date() })
+        .where(eq(userTable.id, user.id))
+        .returning({
+          id: userTable.id,
+          name: userTable.name,
+          email: userTable.email,
+        });
+      return updated;
+    },
+    {
+      auth: true,
+      body: t.Object({
+        name: t.String({ minLength: 1, maxLength: 80 }),
+      }),
+    },
+  )
   .post("/api/cli-auth/init", () => {
     const code = crypto.randomUUID();
     cliAuthMap.set(code, {

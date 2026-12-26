@@ -82,13 +82,19 @@ export function NavBar({
                   Dashboard
                 </Button>
               </a>
-              <div className="hidden sm:flex items-center gap-2 px-3 h-10 rounded-md bg-secondary border border-border text-sm text-muted-foreground">
+              <a
+                href="/user"
+                aria-label={`Profile settings for ${user.name}`}
+                className="inline-flex items-center gap-2 px-3 h-10 rounded-md bg-secondary border border-border text-sm text-muted-foreground hover:text-foreground hover:border-input transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <UserIcon
-                  className="size-3.5 text-primary"
+                  className="size-3.5 text-primary shrink-0"
                   aria-hidden="true"
                 />
-                <span className="max-w-[160px] truncate">{user.name}</span>
-              </div>
+                <span className="hidden sm:inline max-w-[160px] truncate">
+                  {user.name}
+                </span>
+              </a>
               <Button
                 variant="ghost"
                 size="sm"
