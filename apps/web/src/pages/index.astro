@@ -1,0 +1,44 @@
+---
+import { HomeEditor } from "@/components/HomeEditor";
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerSession, getServerStatus } from "@/lib/session";
+
+const [user, status] = await Promise.all([
+  getServerSession(Astro.request.headers.get("cookie")),
+  getServerStatus(),
+]);
+---
+
+<Layout>
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
+    <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
+    <main id="main-content" class="flex flex-col gap-6">
+      <div class="space-y-1.5 animate-enter">
+        <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
+          Write Markdown, publish a clean link.
+        </h1>
+        <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
+          Paste or import a <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">.md</code> file, preview it, and share a fast standalone page from the web or CLI.
+        </p>
+      </div>
+      <HomeEditor client:load initialUser={user} />
+    </main>
+    <footer class="pt-6 border-t border-border text-center text-xs text-muted-foreground tabular-nums">
+      <span id="live-post-count" data-count={status.postCount}>
+        {status.postCount} {status.postCount === 1 ? "post" : "posts"} live
+      </span>
+    </footer>
+  </div>
+</Layout>
+
+<script>
+  const el = document.getElementById("live-post-count");
+  if (el) {
+    window.addEventListener("md-to-web:post-published", () => {
+      const next = Number(el.dataset.count ?? 0) + 1;
+      el.dataset.count = String(next);
+      el.textContent = `${next} ${next === 1 ? "post" : "posts"} live`;
+    });
+  }
+</script>

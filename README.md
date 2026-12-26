@@ -1,101 +1,111 @@
-# Md to Web 🏺
+# md to web
 
-**Transform your markdown narratives into sophisticated web experiences.**
+Publish Markdown files to clean, standalone web pages from your browser or CLI. Passwordless with **Passkeys** (WebAuthn), self-hostable on any VPS with one command.
 
-`md-to-web` is a high-end deployment platform designed for those who value both technical simplicity and aesthetic excellence. Inspired by the nocturnal sophistication of premium lounges, it provides a bridge between raw Markdown writing and a polished, glassmorphic digital presence.
+## Stack
 
----
+- **Monorepo:** Bun workspaces (`apps/*`)
+- **API (`apps/api`):** Elysia + Drizzle ORM + `bun:sqlite` (WAL mode, auto-initialized schema) + Better Auth (Passkey-only)
+- **Web (`apps/web`):** Astro 7.5 + React 19 islands + Tailwind CSS v4 + shadcn/ui + Sonner
+- **CLI (`apps/cli`):** Commander + `@clack/prompts` + Eden Treaty (`--json` and non-interactive flags)
+- **Tooling:** Native `bun fmt`, `bun lint`, `bun check`, and `bun test`
+- **Self-hosting:** Docker Compose + Caddy (automatic HTTPS, single domain, zero CORS friction) + GHCR CI/CD
 
-## 🌙 The Vision
+## Authentication (Passkey-only)
 
-Writing shouldn't just be about characters; it should be about atmosphere. `md-to-web` is built for authors who want their technical or personal narratives to live in an environment that feels expensive, tactile, and fluid.
+No passwords, no email server, no SMTP configuration.
 
-## ✨ Key Features
+- Sign up with name + email and register a device passkey (Windows Hello, Touch ID, Face ID, Bitwarden, 1Password).
+- Manage and add backup passkeys at `/user`.
+- **`ALLOW_SIGNUP=false` (default in Docker Compose):** allows **only the very first user** to sign up; once 1 account exists, public registration closes automatically. Set `ALLOW_SIGNUP=true` for open instances.
 
-- **🚀 Terminal Uplink (CLI)**: Deploy directly from your local environment with our dedicated CLI.
-- **🎨 Sophisticated UI**: A nocturnal, glassmorphic design system using a terracotta/clay palette.
-- **🧘 Zen Editor**: A distraction-free web editor designed for flow.
-- **🏷️ Intelligent Titles**: Optional explicit titles with an automated fallback system that extracts metadata from your content.
-- **🔐 Device-Flow Auth**: Securely link your terminal to your web identity via a seamless browser-based handshake.
-- **⚡ Performance First**: Powered by Biome for instant linting/formatting and Next.js 16 for a bleeding-edge frontend experience.
-
-## 🛠️ Tech Stack
-
-Engineered with a focus on **Clean Architecture** and **Type Safety**:
-
-- **Frontend**: [Next.js 16](https://nextjs.org/) (App Router, React 19)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/) with a custom Earth-tone Design System.
-- **Backend**: [ElysiaJS](https://elysiajs.com/) (End-to-end type safety via Eden Fetch).
-- **Persistence**: [Prisma](https://www.prisma.io/) with SQLite.
-- **Quality Control**: [Biome](https://biomejs.dev/) (neostandard configuration).
-- **Auth**: [Better-Auth](https://better-auth.com/).
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- [Bun](https://bun.sh/) (Mandatory for our runtime and package management).
-
-### Installation
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/Dardo/md-to-web.git
-   cd md-to-web
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   bun install
-   ```
-
-3. **Setup Database**:
-   ```bash
-   bunx prisma db push
-   ```
-
-4. **Launch the platform**:
-   ```bash
-   bun dev
-   ```
-
-### Using the CLI
-
-To deploy from your terminal, first link your local binary:
+## Local Development
 
 ```bash
-# From the root of the project
-bun link
+bun install
+cp .env.example .env
+
+# Start API (http://localhost:3001)
+bun run dev:api
+
+# Start Web (http://localhost:4321)
+bun run dev:web
 ```
 
-Now you can deploy narratives:
+`DATABASE_PATH` is required (there is no silent fallback).
+
+### Verification
 
 ```bash
-# Interactive deployment
-md-to-web deploy my-story.md
-
-# Deploy with an explicit title
-md-to-web deploy readme.md -t "Project Manifesto"
+bun run verify   # bun fmt --check && bun lint && bun run check && bun test
+bun run build    # Production Astro build
 ```
 
-## 📐 Design Philosophy
+## Self-Hosting (VPS with Docker Compose)
 
-Our design system, detailed in `DESIGN.md`, follows a nocturnal aesthetic. It uses high-contrast typography (**Outfit**) against deep surfaces (#0A0A0A) with clay-toned accents. This ensures maximum legibility and battery efficiency on OLED devices while maintaining a premium "hospitality" feel.
-
-## 💎 Quality Standards
-
-This project follows the **neostandard** approach:
-- No semicolons.
-- Single quotes for strings.
-- 2-space indentation.
-- Automated import sorting.
-
-To ensure your code meets these standards:
 ```bash
-bun run check  # Format, lint, and fix in one go
+git clone <your-repo-url> md-to-web
+cd md-to-web
+cp .env.example .env
 ```
 
----
+Set in `.env`:
 
-Built with passion and a focus on **Solid Foundations**.
-**Md to Web** — *Where your markdown goes to get dressed.*
+```env
+DOMAIN=altobelli.qzz.io
+BETTER_AUTH_SECRET=<output of: openssl rand -base64 32>
+ALLOW_SIGNUP=false
+
+# Recommended on 1 GB RAM VPS instances (skip building on the VM):
+API_IMAGE=ghcr.io/<owner>/<repo>-api:latest
+WEB_IMAGE=ghcr.io/<owner>/<repo>-web:latest
+```
+
+Start with pre-built images from GitHub Actions (`ghcr.io`):
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Or build locally on the VPS:
+
+```bash
+docker compose up -d --build
+```
+
+### Automated SQLite Backups (cron)
+
+Use [scripts/backup-sqlite.sh](scripts/backup-sqlite.sh) for consistent daily snapshots (`VACUUM INTO` + `gzip`, keeps 7 days):
+
+```bash
+chmod +x /opt/md-to-web/scripts/backup-sqlite.sh
+crontab -e
+# Add:
+30 3 * * * /opt/md-to-web/scripts/backup-sqlite.sh >> /var/log/md-to-web-backup.log 2>&1
+```
+
+## CLI Usage
+
+```bash
+bun run cli -- config --url https://altobelli.qzz.io
+bun run cli -- status
+bun run cli -- login
+bun run cli -- deploy README.md --title "My Notes"
+bun run cli -- update <post-id> README.md
+bun run cli -- list
+bun run cli -- delete <post-id> --yes
+```
+
+All commands (except `login`) support `--json`. Run `bun run cli -- --help` for full details.
+
+## Roadmap
+
+- Web editor **Edit** button in `/dashboard` (API already supports `PATCH /api/posts/:id`)
+- Readable custom **slugs** (`/post/my-note`)
+- Revocable **API keys** in `/user` for CI/CD and scripts
+- Rate limiting on `/api/auth/passkey-signup-init` for open instances
+- Line-accurate AST scroll sync in Split mode
+
+## License
+
+MIT

@@ -1,0 +1,94 @@
+---
+import { PostArticle } from "@/components/PostArticle";
+import Layout from "@/layouts/Layout.astro";
+import { getServerApiUrl } from "@/lib/api";
+
+const { id } = Astro.params;
+
+let post: {
+  id: string;
+  title: string | null;
+  content: string;
+  createdAt: string;
+} | null = null;
+
+if (id) {
+  const res = await fetch(`${getServerApiUrl()}/api/posts/${id}`);
+  if (res.ok) {
+    post = await res.json();
+  }
+}
+
+if (!post) {
+  Astro.response.status = 404;
+}
+
+const excerpt = post
+  ? post.content
+      .replace(/^---[\s\S]*?---\s*/m, "")
+      .replace(/[#*_`>[\]()]/g, "")
+      .slice(0, 160)
+      .trim()
+  : "Page not found.";
+const pageTitle = post?.title ? post.title : post ? `Post ${post.id}` : "Not found";
+---
+
+<Layout
+  title={pageTitle}
+  description={excerpt}
+  ogTitle={pageTitle}
+  ogDescription={excerpt}
+>
+  <main id="main-content" class="min-h-screen px-5 sm:px-8 py-12 sm:py-20">
+    {
+      post ? (
+        <article class="max-w-[68ch] mx-auto animate-enter">
+          {post.title && (
+            <header class="mb-10 pb-6 border-b border-border">
+              <h1 class="font-serif text-4xl sm:text-5xl font-medium tracking-tight text-foreground leading-[1.12] text-balance">
+                {post.title}
+              </h1>
+              <time
+                datetime={post.createdAt}
+                class="mt-4 block text-xs font-mono text-muted-foreground tabular-nums"
+              >
+                {new Date(post.createdAt).toLocaleDateString("en-US", {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </time>
+            </header>
+          )}
+
+          <PostArticle content={post.content} />
+
+          <footer class="mt-16 pt-6 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span class="font-mono tabular-nums">{post.id}</span>
+            <a
+              href="/"
+              class="hover:text-foreground transition-colors underline underline-offset-4"
+            >
+              Published with md
+            </a>
+          </footer>
+        </article>
+      ) : (
+        <div class="max-w-md mx-auto text-center space-y-4 py-20 animate-enter">
+          <h1 class="font-serif text-4xl font-medium text-foreground">
+            Page not found
+          </h1>
+          <p class="text-sm text-muted-foreground">
+            This link does not exist or has been removed.
+          </p>
+          <a
+            href="/"
+            class="inline-block text-sm text-primary underline underline-offset-4"
+          >
+            Back to home
+          </a>
+        </div>
+      )
+    }
+  </main>
+</Layout>

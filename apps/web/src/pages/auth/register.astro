@@ -1,0 +1,34 @@
+---
+import { AuthForm } from '@/components/AuthForm'
+import { NavBar } from '@/components/NavBar'
+import Layout from '@/layouts/Layout.astro'
+import { getServerAllowSignup } from '@/lib/session'
+
+const allowSignup = await getServerAllowSignup()
+if (!allowSignup) {
+  Astro.response.status = 403
+}
+---
+
+<Layout title="Create account — md to web">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-12">
+    <NavBar client:load allowSignup={allowSignup} />
+    <main id="main-content">
+      {
+        allowSignup ? (
+          <AuthForm client:load mode="register" allowSignup={allowSignup} />
+        ) : (
+          <div class="sheet max-w-md mx-auto w-full rounded-xl p-8 text-center space-y-4">
+            <h1 class="font-serif text-3xl font-medium">Registration closed</h1>
+            <p class="text-sm text-muted-foreground">
+              New sign-ups are disabled on this instance.
+            </p>
+            <a href="/auth/login" class="inline-block text-sm text-primary underline">
+              Sign in
+            </a>
+          </div>
+        )
+      }
+    </main>
+  </div>
+</Layout>
