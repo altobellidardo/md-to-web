@@ -84,6 +84,16 @@ crontab -e
 30 3 * * * /opt/md-to-web/scripts/backup-sqlite.sh >> /var/log/md-to-web-backup.log 2>&1
 ```
 
+### VPS Hardening
+
+Run [scripts/harden-vps.sh](scripts/harden-vps.sh) once on a fresh Ubuntu VPS (after confirming SSH key login works):
+
+```bash
+sudo bash /opt/md-to-web/scripts/harden-vps.sh
+```
+
+Configures key-only SSH (no root/password login), `ufw` (`22`, `80`, `443`), `fail2ban` (`sshd` jail), `unattended-upgrades`, and Docker log rotation (`10m` × `3`).
+
 ## CLI Usage
 
 ```bash

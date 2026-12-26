@@ -58,6 +58,16 @@ function getLineAnchors(container: HTMLElement) {
   return anchors;
 }
 
+function toSlugPreview(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
 export function HomeEditor({
   initialUser,
   editingPost = null,
@@ -68,6 +78,7 @@ export function HomeEditor({
   const [content, setContent] = useState(editingPost?.content ?? "");
   const [mode, setMode] = useState<"write" | "split" | "preview">("write");
   const [isZen, setIsZen] = useState(false);
+  const [showPublishModal, setShowPublishModal] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [savedPost, setSavedPost] = useState<{
     id: string;
@@ -120,13 +131,19 @@ export function HomeEditor({
   }, []);
 
   useEffect(() => {
-    if (!isZen) return;
+    if (!isZen && !showPublishModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") toggleZen(false);
+      if (e.key === "Escape") {
+        if (showPublishModal) {
+          setShowPublishModal(false);
+        } else if (isZen) {
+          toggleZen(false);
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isZen, toggleZen]);
+  }, [isZen, showPublishModal, toggleZen]);
 
   // Auto-grow textarea height in non-zen Write mode so there is no inner scrollbar.
   useEffect(() => {
@@ -224,6 +241,22 @@ export function HomeEditor({
     });
   };
 
+  const openPublishDialog = () => {
+    if (!content.trim()) {
+      toast.error("Write some Markdown before publishing");
+      return;
+    }
+    if (!initialUser) {
+      toast.error("Please sign in to publish");
+      window.location.href = "/auth/login";
+      return;
+    }
+    if (!slug && title.trim()) {
+      setSlug(toSlugPreview(title));
+    }
+    setShowPublishModal(true);
+  };
+
   const handlePublish = async () => {
     if (!content.trim()) {
       toast.error("Write some Markdown before publishing");
@@ -249,6 +282,7 @@ export function HomeEditor({
           toast.error("Failed to save changes.");
           return;
         }
+        setShowPublishModal(false);
         setSavedPost({ id: data.id, slug: data.slug ?? null });
         toast.success("Changes saved!");
         return;
@@ -266,6 +300,7 @@ export function HomeEditor({
       }
 
       clearDraft();
+      setShowPublishModal(false);
       setSavedPost({ id: data.id, slug: data.slug ?? null });
       window.dispatchEvent(new CustomEvent("md-to-web:post-published"));
       toast.success("Published!");
@@ -386,26 +421,15 @@ export function HomeEditor({
       >
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 sm:px-4 py-3 border-b border-border bg-background/40">
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1">
-            <Input
-              id="post-title"
-              aria-label="Post title (optional)"
-              placeholder="Untitled note..."
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              maxLength={100}
-              className="w-full sm:flex-1 sm:max-w-xs h-10 bg-secondary border-border text-sm"
-            />
-            <Input
-              id="post-slug"
-              aria-label="Custom URL slug (optional)"
-              placeholder="custom-slug (optional)"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              maxLength={80}
-              className="w-full sm:w-44 h-10 bg-secondary border-border font-mono text-xs"
-            />
-          </div>
+          <Input
+            id="post-title"
+            aria-label="Post title (optional)"
+            placeholder="Untitled note..."
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={100}
+            className="w-full sm:w-auto sm:flex-1 sm:max-w-sm h-10 bg-secondary border-border text-sm"
+          />
 
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
             <div
@@ -494,7 +518,7 @@ export function HomeEditor({
               <Button
                 size="sm"
                 className="h-10 px-4 font-medium active:scale-[0.98] transition-transform"
-                onClick={handlePublish}
+                onClick={openPublishDialog}
                 disabled={isPublishing || !content.trim()}
               >
                 <Send className="size-3.5 mr-1.5" aria-hidden="true" />
@@ -528,7 +552,7 @@ export function HomeEditor({
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 e.preventDefault();
-                handlePublish();
+                openPublishDialog();
               }
             }}
           />
@@ -551,7 +575,7 @@ export function HomeEditor({
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                   e.preventDefault();
-                  handlePublish();
+                  openPublishDialog();
                 }
               }}
             />
@@ -618,6 +642,92 @@ export function HomeEditor({
           </span>
         </div>
       </div>
+
+      {showPublishModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="publish-dialog-title"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-fade"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isPublishing) {
+              setShowPublishModal(false);
+            }
+          }}
+        >
+          <Card className="sheet w-full max-w-md animate-enter">
+            <CardHeader className="space-y-1.5">
+              <CardTitle
+                id="publish-dialog-title"
+                className="font-serif text-2xl font-medium tracking-tight"
+              >
+                {isEditing ? "Save changes" : "Publish page"}
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Choose an optional custom URL slug, or leave it blank to use a
+                short generated ID.
+              </p>
+            </CardHeader>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handlePublish();
+              }}
+            >
+              <CardContent className="space-y-3">
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="publish-slug"
+                    className="block text-sm font-medium text-foreground"
+                  >
+                    Custom slug (optional)
+                  </label>
+                  <Input
+                    id="publish-slug"
+                    name="slug"
+                    autoFocus
+                    maxLength={80}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    placeholder="my-note"
+                    className="h-11 bg-secondary font-mono text-sm"
+                  />
+                  <p className="text-xs font-mono text-muted-foreground truncate">
+                    /post/{toSlugPreview(slug) || "<generated-id>"}
+                  </p>
+                </div>
+                <div className="flex justify-end gap-2 pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-10 px-4"
+                    disabled={isPublishing}
+                    onClick={() => setShowPublishModal(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-10 px-5"
+                    disabled={isPublishing}
+                  >
+                    {isPublishing
+                      ? isEditing
+                        ? "Saving..."
+                        : "Publishing..."
+                      : isEditing
+                        ? "Save changes"
+                        : "Confirm & Publish"}
+                  </Button>
+                </div>
+              </CardContent>
+            </form>
+          </Card>
+        </div>
+      )}
     </section>
   );
 }
