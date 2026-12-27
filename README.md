@@ -137,7 +137,6 @@ All commands (except `login`) support `--json`. Run `md-to-web --help` for full 
 ## Roadmap
 
 - **Uptime Kuma** on the VPS monitoring `altobelli.qzz.io` and `/api/health` with Telegram/Discord alerts
-- Stricter **CSP** (replace `'unsafe-inline'` in `script-src` with hashes/nonces)
 - **OpenTofu / Terraform** (`infra/`) to reproduce the Azure VM as code
 - **Trivy** image scanning in CI and offsite SQLite backups to Cloudflare R2
 
