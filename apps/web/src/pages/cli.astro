@@ -84,6 +84,27 @@ md-to-web --help`}</code></pre>
           All commands (except <code class="font-mono text-foreground">login</code>) support <code class="font-mono text-foreground">--json</code> for scripts and automation.
         </p>
       </section>
+
+      <section class="sheet rounded-xl p-5 sm:p-7 space-y-4 animate-enter-delayed">
+        <h2 class="font-serif text-2xl font-medium tracking-tight text-foreground">
+          Use with AI agents
+        </h2>
+        <p class="text-sm text-muted-foreground max-w-[60ch]">
+          Add the portable{" "}
+          <a
+            href="https://github.com/altobellidardo/md-to-web/blob/main/SKILL.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary underline"
+          >
+            SKILL.md
+          </a>{" "}
+          to Claude Code, Codex, or Antigravity so your assistant can publish pages directly with <code class="font-mono text-foreground">--json</code> output. Create a revocable API key in{" "}
+          <a href="/user" class="text-primary underline">/user</a> and set:
+        </p>
+        <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`MD_TO_WEB_URL=${origin}
+MD_TO_WEB_API_KEY=mdw_...`}</code></pre>
+      </section>
     </main>
   </div>
 </Layout>
