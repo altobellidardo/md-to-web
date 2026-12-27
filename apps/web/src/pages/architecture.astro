@@ -89,7 +89,7 @@ const [user, status] = await Promise.all([
             <li><strong>In-process database (<code>bun:sqlite</code> + Drizzle):</strong> no external database account or network roundtrips. WAL mode, foreign keys, and idempotent schema initialization run automatically at boot.</li>
             <li><strong>Zero-build deploys via GHCR:</strong> GitHub Actions runs <code>bun run verify</code>, builds only changed services (<code>paths-filter</code>), and pushes images to <code>ghcr.io</code>. The VPS only runs <code>docker compose pull &amp;&amp; docker compose up -d</code>.</li>
             <li><strong>Zero-JS published pages:</strong> <code>/post/[id]</code> renders sanitized Markdown server-side in Astro with dynamic Open Graph metadata and no app chrome.</li>
-            <li><strong>Standalone CLI binaries:</strong> cross-compiled with <code>bun build --compile</code> for Linux, macOS, and Windows and attached to GitHub Releases.</li>
+            <li><strong>Single-file CLI bundle:</strong> bundled with <code>bun build</code> into one ~80 KB script for Bun and attached to GitHub Releases.</li>
           </ul>
         </section>
 
@@ -133,7 +133,7 @@ const [user, status] = await Promise.all([
               <tr>
                 <td>CI/CD</td>
                 <td>GitHub Actions → GHCR + Releases</td>
-                <td>Zero builds on the VPS, 4 CLI binaries</td>
+                <td>Zero builds on the VPS, single ~80 KB CLI bundle</td>
               </tr>
             </tbody>
           </table>

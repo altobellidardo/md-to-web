@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /user
+Disallow: /edit/
+
+Sitemap: /sitemap.xml

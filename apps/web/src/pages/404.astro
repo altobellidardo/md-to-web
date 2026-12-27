@@ -1,0 +1,31 @@
+---
+import { NavBar } from "@/components/NavBar";
+import Layout from "@/layouts/Layout.astro";
+import { getServerSession, getServerStatus } from "@/lib/session";
+
+const [user, status] = await Promise.all([
+  getServerSession(Astro.request.headers.get("cookie")),
+  getServerStatus(),
+]);
+Astro.response.status = 404;
+---
+
+<Layout title="Page not found — md to web" noindex>
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-12">
+    <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
+    <main id="main-content" class="max-w-md mx-auto text-center space-y-4 py-20 animate-enter">
+      <h1 class="font-serif text-4xl font-medium tracking-tight text-foreground">
+        Page not found
+      </h1>
+      <p class="text-sm text-muted-foreground">
+        This page does not exist or has been removed.
+      </p>
+      <a
+        href="/"
+        class="inline-block text-sm text-primary underline underline-offset-4"
+      >
+        Back to home
+      </a>
+    </main>
+  </div>
+</Layout>

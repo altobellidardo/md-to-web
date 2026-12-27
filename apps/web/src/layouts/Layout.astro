@@ -9,14 +9,12 @@ interface Props {
   ogDescription?: string
   ogImage?: string
   ogUrl?: string
+  ogType?: 'website' | 'article'
+  noindex?: boolean
+  jsonLd?: Record<string, unknown>
 }
 
-const forwardedProto = Astro.request.headers.get('x-forwarded-proto')
-const forwardedHost = Astro.request.headers.get('x-forwarded-host') || Astro.request.headers.get('host')
-const origin =
-  forwardedProto && forwardedHost
-    ? `${forwardedProto}://${forwardedHost}`
-    : Astro.url.origin
+const origin = Astro.url.origin
 
 const {
   title = 'md to web — Instant Markdown Publishing',
@@ -24,7 +22,10 @@ const {
   ogTitle = title,
   ogDescription = description,
   ogImage = `${origin}/api/og/default.png`,
-  ogUrl = `${origin}${Astro.url.pathname}`
+  ogUrl = `${origin}${Astro.url.pathname}`,
+  ogType = 'website',
+  noindex = false,
+  jsonLd
 } = Astro.props
 
 const absoluteOgImage = ogImage.startsWith('http') ? ogImage : `${origin}${ogImage}`
@@ -36,6 +37,8 @@ const absoluteOgImage = ogImage.startsWith('http') ? ogImage : `${origin}${ogIma
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={ogUrl} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -44,7 +47,7 @@ const absoluteOgImage = ogImage.startsWith('http') ? ogImage : `${origin}${ogIma
     />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <meta property="og:type" content="article" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:url" content={ogUrl} />
     <meta property="og:title" content={ogTitle} />
     <meta property="og:description" content={ogDescription} />
@@ -56,6 +59,14 @@ const absoluteOgImage = ogImage.startsWith('http') ? ogImage : `${origin}${ogIma
     <meta name="twitter:title" content={ogTitle} />
     <meta name="twitter:description" content={ogDescription} />
     <meta name="twitter:image" content={absoluteOgImage} />
+    {
+      jsonLd && (
+        <script
+          type="application/ld+json"
+          set:html={JSON.stringify(jsonLd)}
+        />
+      )
+    }
   </head>
   <body class="bg-background text-foreground min-h-screen antialiased">
     <a

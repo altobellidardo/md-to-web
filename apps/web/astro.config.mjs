@@ -10,7 +10,8 @@ export default defineConfig({
   }),
   integrations: [react()],
   security: {
-    checkOrigin: false,
+    checkOrigin: true,
+    allowedDomains: [{}],
   },
   server: {
     port: 4321,

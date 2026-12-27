@@ -67,6 +67,18 @@ const ogVersion = post?.updatedAt ? `?v=${new Date(post.updatedAt).getTime()}` :
 const ogImage = post
   ? `/api/og/${encodeURIComponent(post.slug ?? post.id)}.png${ogVersion}`
   : undefined;
+const jsonLd = post
+  ? {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: pageTitle,
+      description: excerpt,
+      datePublished: post.createdAt,
+      dateModified: post.updatedAt ?? post.createdAt,
+      url: `${Astro.url.origin}${Astro.url.pathname}`,
+      image: `${Astro.url.origin}${ogImage}`,
+    }
+  : undefined;
 ---
 
 <Layout
@@ -75,6 +87,9 @@ const ogImage = post
   ogTitle={pageTitle}
   ogDescription={excerpt}
   ogImage={ogImage}
+  ogType="article"
+  noindex={!post}
+  jsonLd={jsonLd}
 >
   <main id="main-content" class="min-h-screen px-5 sm:px-8 py-12 sm:py-20">
     {

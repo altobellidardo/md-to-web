@@ -8,20 +8,26 @@ const [user, status] = await Promise.all([
   getServerSession(Astro.request.headers.get("cookie")),
   getServerStatus(),
 ]);
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "md to web",
+  url: Astro.url.origin,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Web",
+  description:
+    "Publish Markdown files to clean, shareable web pages from your browser or CLI.",
+};
 ---
 
-<Layout>
+<Layout jsonLd={jsonLd}>
   <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-6 sm:gap-8">
     <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
-    <main id="main-content" class="flex flex-col gap-6">
-      <div class="space-y-1.5 animate-enter">
-        <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance">
-          Write Markdown, publish a clean link.
-        </h1>
-        <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
-          Paste or import a <code class="font-mono text-xs px-1.5 py-0.5 rounded bg-secondary border border-border text-foreground">.md</code> file, preview it, and share a fast standalone page.
-        </p>
-      </div>
+    <main id="main-content" class="flex flex-col gap-5">
+      <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-balance animate-enter">
+        Write Markdown, publish a link.
+      </h1>
       <HomeEditor client:load initialUser={user} />
     </main>
     <footer class="pt-6 border-t border-border text-center text-xs text-muted-foreground tabular-nums">
