@@ -87,11 +87,46 @@ export const post = sqliteTable("post", {
   userId: text("userId")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  expiresAt: integer("expiresAt", { mode: "timestamp_ms" }),
   createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updatedAt", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const apiKey = sqliteTable(
+  "api_key",
+  {
+    id: text("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    keyPrefix: text("keyPrefix").notNull(),
+    keyHash: text("keyHash").notNull().unique(),
+    scope: text("scope").notNull().default("write"),
+    expiresAt: integer("expiresAt", { mode: "timestamp_ms" }),
+    lastUsedAt: integer("lastUsedAt", { mode: "timestamp_ms" }),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("idx_api_key_userId").on(table.userId)],
+);
+
+export const postView = sqliteTable(
+  "post_view",
+  {
+    id: text("id").primaryKey(),
+    postId: text("postId")
+      .notNull()
+      .references(() => post.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    referrer: text("referrer"),
+    createdAt: integer("createdAt", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [index("idx_post_view_post_day").on(table.postId, table.day)],
+);
 
 export type User = typeof user.$inferSelect;
 export type Session = typeof session.$inferSelect;
 export type Passkey = typeof passkey.$inferSelect;
 export type Post = typeof post.$inferSelect;
+export type ApiKey = typeof apiKey.$inferSelect;
+export type PostView = typeof postView.$inferSelect;

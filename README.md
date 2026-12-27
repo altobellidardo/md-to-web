@@ -96,44 +96,47 @@ Configures key-only SSH (no root/password login), `ufw` (`22`, `80`, `443`), `fa
 
 ## CLI Usage
 
+Download the single ~80 KB bundle for [Bun](https://bun.sh) from [GitHub Releases](https://github.com/altobellidardo/md-to-web/releases/tag/cli-latest):
+
 ```bash
-bun run cli -- config --url https://altobelli.qzz.io
-bun run cli -- status
-bun run cli -- login
-bun run cli -- deploy README.md --title "My Notes"
-bun run cli -- update <post-id> README.md
-bun run cli -- list
-bun run cli -- delete <post-id> --yes
+# macOS / Linux
+curl -fsSL https://github.com/altobellidardo/md-to-web/releases/download/cli-latest/md-to-web.js -o /usr/local/bin/md-to-web && chmod +x /usr/local/bin/md-to-web
+
+# Windows (PowerShell)
+irm https://github.com/altobellidardo/md-to-web/releases/download/cli-latest/md-to-web.js -OutFile md-to-web.js
 ```
 
-All commands (except `login`) support `--json`. Run `bun run cli -- --help` for full details.
+Run directly (or with `bun run cli -- ...` from the repo):
+
+```bash
+md-to-web config --url https://altobelli.qzz.io
+md-to-web status
+md-to-web login
+md-to-web deploy README.md --title "My Notes" --slug my-notes --ttl 7d
+md-to-web update <post-id-or-slug> README.md
+md-to-web list
+md-to-web delete <post-id-or-slug> --yes
+```
+
+For headless scripts, CI/CD, and AI agents (see [SKILL.md](./SKILL.md)), create a revocable API key in `/user` and pass:
+
+```bash
+MD_TO_WEB_URL=https://altobelli.qzz.io MD_TO_WEB_API_KEY=mdw_... md-to-web deploy note.md --json
+```
+
+All commands (except `login`) support `--json`. Run `md-to-web --help` for full details.
+
+## Operations & Observability
+
+- **Dynamic OpenGraph cards:** `GET /api/og/:slug.png` (`1200×630` PNG rendered with `satori` + `@resvg/resvg-js` and cached on disk under `/data/og-cache/`).
+- **HTTP caching:** `ETag` + `Cache-Control` (`304 Not Modified`) on `/post/:slug` and `/api/og/*`.
+- **Structured JSON logs & metrics:** Every API request logs single-line JSON with `request_id`, `method`, `path`, `status`, and `duration_ms`; Prometheus metrics are exposed at `GET /api/metrics`.
+- **Cookie-free analytics & TTL links:** Privacy-first view counts (14-day chart + top referrers) in `/dashboard`, and optional link expiration (`24h` / `7d` / `never`).
+- **Backups & restore drill:** `scripts/backup-sqlite.sh` runs an online `VACUUM INTO` snapshot; verify integrity anytime with `scripts/restore-test.sh`.
 
 ## Roadmap
 
-### 1. Observability (SRE / Operations)
-
-- Structured JSON logs in `apps/api` (`request_id`, route, `status`, `duration_ms`)
 - **Uptime Kuma** on the VPS monitoring `altobelli.qzz.io` and `/api/health` with Telegram/Discord alerts
-- _(Optional)_ Prometheus-compatible `/metrics` endpoint (requests, 4xx/5xx, latency, posts created)
-
-### 2. Automated Testing & Restore Drill
-
-- Integration tests in GitHub Actions with temporary SQLite (`create → read by slug → edit → unauthenticated 401 → delete`)
-- `scripts/restore-test.sh` restoring a `VACUUM INTO` backup into a temp DB and running `PRAGMA integrity_check;`
-
-### 3. AI Engineering / Agentic Tooling
-
-- Revocable **API keys** in `/user` (SHA-256 hashed, optional expiration, minimal read/write scope)
-- Official portable **`SKILL.md`** for Claude Code, Codex, and Antigravity using the CLI `--json` output
-- _(Optional)_ Ephemeral **TTL links** (`24h / 7d / never`) with automatic cleanup
-
-### 4. HTTP Caching & Minimal Analytics
-
-- `ETag` + `Cache-Control` (`304 Not Modified`) on `/post/:slug`
-- Cookie-free visit tracking table (slug, date, referrer, indexed in SQLite) with a simple chart in `/dashboard`
-
-### Infra Backlog
-
 - Stricter **CSP** (replace `'unsafe-inline'` in `script-src` with hashes/nonces)
 - **OpenTofu / Terraform** (`infra/`) to reproduce the Azure VM as code
 - **Trivy** image scanning in CI and offsite SQLite backups to Cloudflare R2

@@ -19,15 +19,36 @@ let posts: Array<{
   id: string;
   slug: string | null;
   title: string | null;
+  expiresAt?: string | null;
   createdAt: string;
 }> = [];
+let analytics: {
+  totalViews: number;
+  daily: Array<{ day: string; views: number }>;
+  byPost: Array<{
+    postId: string;
+    slug: string | null;
+    title: string | null;
+    views: number;
+  }>;
+  topReferrers: Array<{ referrer: string; views: number }>;
+} | null = null;
 try {
-  const res = await fetch(`${getServerApiUrl()}/api/posts`, {
-    headers: cookie ? { Cookie: cookie } : undefined,
-    signal: AbortSignal.timeout(5000),
-  });
-  if (res.ok) {
-    posts = await res.json();
+  const [postsRes, analyticsRes] = await Promise.all([
+    fetch(`${getServerApiUrl()}/api/posts`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      signal: AbortSignal.timeout(5000),
+    }),
+    fetch(`${getServerApiUrl()}/api/analytics`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      signal: AbortSignal.timeout(5000),
+    }),
+  ]);
+  if (postsRes.ok) {
+    posts = await postsRes.json();
+  }
+  if (analyticsRes.ok) {
+    analytics = await analyticsRes.json();
   }
 } catch {
   // Show empty dashboard gracefully if API is temporarily unreachable
@@ -49,7 +70,11 @@ try {
           New post
         </a>
       </div>
-      <DashboardClient client:load initialPosts={posts} />
+      <DashboardClient
+        client:load
+        initialPosts={posts}
+        initialAnalytics={analytics}
+      />
     </main>
   </div>
 </Layout>

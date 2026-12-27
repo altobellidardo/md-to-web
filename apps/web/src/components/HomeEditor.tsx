@@ -75,6 +75,7 @@ export function HomeEditor({
   const isEditing = Boolean(editingPost);
   const [title, setTitle] = useState(editingPost?.title ?? "");
   const [slug, setSlug] = useState(editingPost?.slug ?? "");
+  const [ttl, setTtl] = useState<"never" | "24h" | "7d">("never");
   const [content, setContent] = useState(editingPost?.content ?? "");
   const [mode, setMode] = useState<"write" | "split" | "preview">("write");
   const [isZen, setIsZen] = useState(false);
@@ -294,6 +295,7 @@ export function HomeEditor({
             content,
             title: title.trim(),
             slug: slug.trim(),
+            ttl,
           });
         if (error || !data || !("id" in data)) {
           const val = (error as { value?: { error?: string } } | null)?.value;
@@ -310,6 +312,7 @@ export function HomeEditor({
         content,
         title: title.trim() || undefined,
         slug: slug.trim(),
+        ttl,
       });
 
       if (error || !data || !("id" in data)) {
@@ -726,6 +729,27 @@ export function HomeEditor({
                   <p className="text-xs font-mono text-muted-foreground truncate">
                     /post/{toSlugPreview(slug) || "<generated-id>"}
                   </p>
+                </div>
+                <div className="flex flex-col gap-2 pt-1">
+                  <label
+                    htmlFor="publish-ttl"
+                    className="block text-sm font-medium text-foreground"
+                  >
+                    Expiration
+                  </label>
+                  <select
+                    id="publish-ttl"
+                    name="ttl"
+                    value={ttl}
+                    onChange={(e) =>
+                      setTtl(e.target.value as "never" | "24h" | "7d")
+                    }
+                    className="h-11 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <option value="never">Never expires</option>
+                    <option value="24h">24 hours</option>
+                    <option value="7d">7 days</option>
+                  </select>
                 </div>
                 <div className="flex justify-end gap-2 pt-3">
                   <Button

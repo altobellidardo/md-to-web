@@ -1,4 +1,5 @@
 ---
+import { ApiKeysSection } from "@/components/ApiKeysSection";
 import { NavBar } from "@/components/NavBar";
 import { UserProfileForm } from "@/components/UserProfileForm";
 import Layout from "@/layouts/Layout.astro";
@@ -19,6 +20,7 @@ if (!user) {
     <NavBar client:load initialUser={user} allowSignup={allowSignup} />
     <main id="main-content">
       <UserProfileForm client:load initialUser={user} />
+      <ApiKeysSection client:load />
     </main>
   </div>
 </Layout>

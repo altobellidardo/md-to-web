@@ -496,4 +496,187 @@ describe("md-to-web API", () => {
     expect(body).toContain("md_to_web_posts_total ");
     expect(body).toContain("process_memory_rss_bytes ");
   });
+
+  test("API keys support Bearer auth, scope enforcement, and revocation", async () => {
+    const createWriteRes = await app.handle(
+      new Request("http://localhost:3001/api/api-keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          name: "Agent Write Key",
+          scope: "write",
+          expiresIn: "30d",
+        }),
+      }),
+    );
+    expect(createWriteRes.status).toBe(201);
+    const writeKey = (await createWriteRes.json()) as {
+      id: string;
+      key: string;
+      keyPrefix: string;
+      scope: string;
+    };
+    expect(writeKey.key.startsWith("mdw_")).toBe(true);
+    expect(writeKey.scope).toBe("write");
+
+    const listRes = await app.handle(
+      new Request("http://localhost:3001/api/api-keys", {
+        headers: { Cookie: sessionCookie },
+      }),
+    );
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as Array<Record<string, unknown>>;
+    expect(listed.some((k) => k.id === writeKey.id)).toBe(true);
+    expect(JSON.stringify(listed)).not.toContain("keyHash");
+
+    // API key cannot mint new API keys (sessionAuth required).
+    const mintAttempt = await app.handle(
+      new Request("http://localhost:3001/api/api-keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${writeKey.key}`,
+        },
+        body: JSON.stringify({ name: "Escalated", scope: "write" }),
+      }),
+    );
+    expect(mintAttempt.status).toBe(401);
+
+    // Write key can publish a post with TTL.
+    const postRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${writeKey.key}`,
+        },
+        body: JSON.stringify({
+          title: "Agent Published",
+          content: "Published via API key.",
+          ttl: "24h",
+        }),
+      }),
+    );
+    expect(postRes.status).toBe(201);
+    const published = (await postRes.json()) as {
+      id: string;
+      slug: string;
+      expiresAt: string | null;
+    };
+    expect(published.expiresAt).toBeTruthy();
+
+    // Read-only key cannot publish.
+    const createReadRes = await app.handle(
+      new Request("http://localhost:3001/api/api-keys", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          name: "Agent Read Key",
+          scope: "read",
+          expiresIn: "never",
+        }),
+      }),
+    );
+    const readKey = (await createReadRes.json()) as { key: string };
+    const forbiddenWrite = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${readKey.key}`,
+        },
+        body: JSON.stringify({ content: "Should fail" }),
+      }),
+    );
+    expect(forbiddenWrite.status).toBe(403);
+
+    // Track views (ignore bot, record real referrer).
+    await app.handle(
+      new Request(`http://localhost:3001/api/posts/${published.slug}?track=1`, {
+        headers: {
+          "x-page-referrer": "https://news.ycombinator.com/item?id=1",
+          "x-page-user-agent": "Mozilla/5.0",
+        },
+      }),
+    );
+    await app.handle(
+      new Request(`http://localhost:3001/api/posts/${published.slug}?track=1`, {
+        headers: {
+          "x-page-user-agent": "Discordbot/2.0",
+        },
+      }),
+    );
+
+    const analyticsRes = await app.handle(
+      new Request("http://localhost:3001/api/analytics", {
+        headers: { Authorization: `Bearer ${readKey.key}` },
+      }),
+    );
+    expect(analyticsRes.status).toBe(200);
+    const analytics = (await analyticsRes.json()) as {
+      totalViews: number;
+      daily: Array<{ day: string; views: number }>;
+      topReferrers: Array<{ referrer: string; views: number }>;
+    };
+    expect(analytics.totalViews).toBeGreaterThanOrEqual(1);
+    expect(analytics.daily.length).toBe(14);
+    expect(
+      analytics.topReferrers.some((r) => r.referrer === "news.ycombinator.com"),
+    ).toBe(true);
+
+    // Revoke write key and confirm it is rejected.
+    const revokeRes = await app.handle(
+      new Request(`http://localhost:3001/api/api-keys/${writeKey.id}`, {
+        method: "DELETE",
+        headers: { Cookie: sessionCookie },
+      }),
+    );
+    expect(revokeRes.status).toBe(200);
+    const afterRevoke = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        headers: { Authorization: `Bearer ${writeKey.key}` },
+      }),
+    );
+    expect(afterRevoke.status).toBe(401);
+  });
+
+  test("expired TTL posts return 404 on post and OG endpoints", async () => {
+    const { eq } = await import("drizzle-orm");
+    const { post: postTable } = await import("./db/schema.ts");
+    const createRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          title: "Ephemeral Note",
+          content: "Gone soon.",
+          ttl: "24h",
+        }),
+      }),
+    );
+    const created = (await createRes.json()) as { id: string; slug: string };
+    await db
+      .update(postTable)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(postTable.id, created.id));
+
+    const getRes = await app.handle(
+      new Request(`http://localhost:3001/api/posts/${created.slug}`),
+    );
+    expect(getRes.status).toBe(404);
+
+    const ogRes = await app.handle(
+      new Request(`http://localhost:3001/api/og/${created.slug}.png`),
+    );
+    expect(ogRes.status).toBe(404);
+  });
 });

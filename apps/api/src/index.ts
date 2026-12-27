@@ -1,11 +1,19 @@
 import { cors } from "@elysiajs/cors";
-import { count, desc, eq, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNotNull, lte, or } from "drizzle-orm";
 import { Elysia, t } from "elysia";
+import {
+  extractReferrerHost,
+  generateApiKey,
+  isLikelyBot,
+  resolveApiKeyFromHeaders,
+} from "./api-keys.ts";
 import { auth } from "./auth.ts";
 import { db } from "./db/index.ts";
 import {
+  apiKey as apiKeyTable,
   passkey as passkeyTable,
   post,
+  postView,
   user as userTable,
 } from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
@@ -38,6 +46,22 @@ const cliAuthMap = new Map<
   { token: string | null; expiresAt: number }
 >();
 
+function pruneExpiredPosts(now: number): void {
+  try {
+    const expired = db
+      .select({ id: post.id })
+      .from(post)
+      .where(and(isNotNull(post.expiresAt), lte(post.expiresAt, new Date(now))))
+      .all();
+    for (const row of expired) {
+      db.delete(post).where(eq(post.id, row.id)).run();
+      invalidateOgCache(row.id);
+    }
+  } catch (err) {
+    console.error("Failed to prune expired posts:", err);
+  }
+}
+
 // Periodic cleanup to keep in-memory maps bounded on long-running VPS processes.
 function pruneStores() {
   const now = Date.now();
@@ -55,6 +79,19 @@ function pruneStores() {
     }
   }
   prunePendingSignups(now);
+  pruneExpiredPosts(now);
+}
+
+function ttlToExpiresAt(ttl?: "24h" | "7d" | "never"): Date | null | undefined {
+  if (ttl === undefined) return undefined;
+  if (ttl === "never") return null;
+  if (ttl === "24h") return new Date(Date.now() + 24 * 60 * 60 * 1000);
+  if (ttl === "7d") return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  return undefined;
+}
+
+function isPostExpired(expiresAt: Date | null | undefined): boolean {
+  return Boolean(expiresAt && expiresAt.getTime() <= Date.now());
 }
 
 const cleanupTimer = setInterval(pruneStores, 60_000);
@@ -193,7 +230,7 @@ export const app = new Elysia()
   )
   .mount(auth.handler)
   .macro({
-    auth: {
+    sessionAuth: {
       async resolve({ request: { headers }, status }) {
         const result = await auth.api.getSession({ headers });
         if (!result) {
@@ -203,6 +240,29 @@ export const app = new Elysia()
           user: result.user,
           session: result.session,
         };
+      },
+    },
+    auth: {
+      async resolve({ request: { headers }, status }) {
+        const result = await auth.api.getSession({ headers });
+        if (result) {
+          return {
+            user: {
+              id: result.user.id,
+              name: result.user.name,
+              email: result.user.email,
+            },
+            apiKeyScope: "write" as "read" | "write",
+          };
+        }
+        const keyAuth = await resolveApiKeyFromHeaders(headers);
+        if (keyAuth) {
+          return {
+            user: keyAuth.user,
+            apiKeyScope: keyAuth.scope as "read" | "write",
+          };
+        }
+        return status(401, { error: "Unauthorized" });
       },
     },
   })
@@ -251,6 +311,7 @@ export const app = new Elysia()
         title: post.title,
         content: post.content,
         authorName: userTable.name,
+        expiresAt: post.expiresAt,
         createdAt: post.createdAt,
         updatedAt: post.updatedAt,
       })
@@ -259,7 +320,7 @@ export const app = new Elysia()
       .where(or(eq(post.id, cleanId), eq(post.slug, cleanId)))
       .limit(1);
 
-    if (!found) {
+    if (!found || isPostExpired(found.expiresAt)) {
       set.status = 404;
       return { error: "Post not found" };
     }
@@ -368,10 +429,181 @@ export const app = new Elysia()
       return updated;
     },
     {
-      auth: true,
+      sessionAuth: true,
       body: t.Object({
         name: t.String({ minLength: 1, maxLength: 80 }),
       }),
+    },
+  )
+  .get(
+    "/api/api-keys",
+    async ({ user }) => {
+      return db
+        .select({
+          id: apiKeyTable.id,
+          name: apiKeyTable.name,
+          keyPrefix: apiKeyTable.keyPrefix,
+          scope: apiKeyTable.scope,
+          expiresAt: apiKeyTable.expiresAt,
+          lastUsedAt: apiKeyTable.lastUsedAt,
+          createdAt: apiKeyTable.createdAt,
+        })
+        .from(apiKeyTable)
+        .where(eq(apiKeyTable.userId, user.id))
+        .orderBy(desc(apiKeyTable.createdAt));
+    },
+    {
+      sessionAuth: true,
+    },
+  )
+  .post(
+    "/api/api-keys",
+    async ({ body, user, set }) => {
+      const name = body.name.trim();
+      if (!name) {
+        set.status = 400;
+        return { error: "Key name is required" };
+      }
+      const { plaintext, prefix, hash } = generateApiKey();
+      const now = new Date();
+      const expiresAt =
+        body.expiresIn === "30d"
+          ? new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+          : body.expiresIn === "90d"
+            ? new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000)
+            : null;
+      const scope = body.scope ?? "write";
+
+      const [created] = await db
+        .insert(apiKeyTable)
+        .values({
+          id: crypto.randomUUID(),
+          userId: user.id,
+          name,
+          keyPrefix: prefix,
+          keyHash: hash,
+          scope,
+          expiresAt,
+          lastUsedAt: null,
+          createdAt: now,
+        })
+        .returning({
+          id: apiKeyTable.id,
+          name: apiKeyTable.name,
+          keyPrefix: apiKeyTable.keyPrefix,
+          scope: apiKeyTable.scope,
+          expiresAt: apiKeyTable.expiresAt,
+          lastUsedAt: apiKeyTable.lastUsedAt,
+          createdAt: apiKeyTable.createdAt,
+        });
+
+      set.status = 201;
+      return { ...created, key: plaintext };
+    },
+    {
+      sessionAuth: true,
+      body: t.Object({
+        name: t.String({ minLength: 1, maxLength: 60 }),
+        scope: t.Optional(t.Union([t.Literal("read"), t.Literal("write")])),
+        expiresIn: t.Optional(
+          t.Union([t.Literal("never"), t.Literal("30d"), t.Literal("90d")]),
+        ),
+      }),
+    },
+  )
+  .delete(
+    "/api/api-keys/:id",
+    async ({ params: { id }, user, set }) => {
+      const [existing] = await db
+        .select({ id: apiKeyTable.id, userId: apiKeyTable.userId })
+        .from(apiKeyTable)
+        .where(eq(apiKeyTable.id, id))
+        .limit(1);
+      if (!existing) {
+        set.status = 404;
+        return { error: "API key not found" };
+      }
+      if (existing.userId !== user.id) {
+        set.status = 403;
+        return { error: "Forbidden" };
+      }
+      await db.delete(apiKeyTable).where(eq(apiKeyTable.id, existing.id));
+      return { success: true };
+    },
+    {
+      sessionAuth: true,
+    },
+  )
+  .get(
+    "/api/analytics",
+    async ({ user }) => {
+      const userPosts = await db
+        .select({
+          id: post.id,
+          slug: post.slug,
+          title: post.title,
+        })
+        .from(post)
+        .where(eq(post.userId, user.id));
+
+      const today = new Date();
+      const days: string[] = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(today);
+        d.setUTCDate(today.getUTCDate() - i);
+        days.push(d.toISOString().slice(0, 10));
+      }
+      const cutoffDay = days[0]!;
+
+      if (userPosts.length === 0) {
+        return {
+          totalViews: 0,
+          daily: days.map((day) => ({ day, views: 0 })),
+          byPost: [],
+          topReferrers: [],
+        };
+      }
+
+      const views = await db
+        .select({
+          postId: postView.postId,
+          day: postView.day,
+          referrer: postView.referrer,
+        })
+        .from(postView)
+        .innerJoin(post, eq(postView.postId, post.id))
+        .where(and(eq(post.userId, user.id), gte(postView.day, cutoffDay)));
+
+      const dailyMap = new Map<string, number>();
+      const postMap = new Map<string, number>();
+      const refMap = new Map<string, number>();
+      for (const v of views) {
+        dailyMap.set(v.day, (dailyMap.get(v.day) ?? 0) + 1);
+        postMap.set(v.postId, (postMap.get(v.postId) ?? 0) + 1);
+        if (v.referrer) {
+          refMap.set(v.referrer, (refMap.get(v.referrer) ?? 0) + 1);
+        }
+      }
+
+      return {
+        totalViews: views.length,
+        daily: days.map((day) => ({ day, views: dailyMap.get(day) ?? 0 })),
+        byPost: userPosts
+          .map((p) => ({
+            postId: p.id,
+            slug: p.slug,
+            title: p.title,
+            views: postMap.get(p.id) ?? 0,
+          }))
+          .sort((a, b) => b.views - a.views),
+        topReferrers: Array.from(refMap.entries())
+          .map(([referrer, countValue]) => ({ referrer, views: countValue }))
+          .sort((a, b) => b.views - a.views)
+          .slice(0, 5),
+      };
+    },
+    {
+      auth: true,
     },
   )
   .post("/api/cli-auth/init", ({ request: { headers }, set }) => {
@@ -444,33 +676,64 @@ export const app = new Elysia()
       return { success: true };
     },
     {
-      auth: true,
+      sessionAuth: true,
       body: t.Object({
         code: t.String({ minLength: 1 }),
       }),
     },
   )
-  .get("/api/posts/:id", async ({ params: { id }, set }) => {
-    const [found] = await db
-      .select({
-        id: post.id,
-        slug: post.slug,
-        title: post.title,
-        content: post.content,
-        userId: post.userId,
-        createdAt: post.createdAt,
-        updatedAt: post.updatedAt,
-      })
-      .from(post)
-      .where(or(eq(post.id, id), eq(post.slug, id)))
-      .limit(1);
+  .get(
+    "/api/posts/:id",
+    async ({ params: { id }, query, request: { headers }, set }) => {
+      const [found] = await db
+        .select({
+          id: post.id,
+          slug: post.slug,
+          title: post.title,
+          content: post.content,
+          userId: post.userId,
+          expiresAt: post.expiresAt,
+          createdAt: post.createdAt,
+          updatedAt: post.updatedAt,
+        })
+        .from(post)
+        .where(or(eq(post.id, id), eq(post.slug, id)))
+        .limit(1);
 
-    if (!found) {
-      set.status = 404;
-      return { error: "Post not found" };
-    }
-    return found;
-  })
+      if (!found || isPostExpired(found.expiresAt)) {
+        set.status = 404;
+        return { error: "Post not found" };
+      }
+
+      if (
+        query.track === "1" &&
+        !isLikelyBot(
+          headers.get("x-page-user-agent") ?? headers.get("user-agent"),
+        )
+      ) {
+        const refHost = extractReferrerHost(
+          headers.get("x-page-referrer") ?? headers.get("referer"),
+        );
+        const now = new Date();
+        db.insert(postView)
+          .values({
+            id: crypto.randomUUID(),
+            postId: found.id,
+            day: now.toISOString().slice(0, 10),
+            referrer: refHost,
+            createdAt: now,
+          })
+          .run();
+      }
+
+      return found;
+    },
+    {
+      query: t.Object({
+        track: t.Optional(t.String()),
+      }),
+    },
+  )
   .get(
     "/api/posts",
     async ({ user }) => {
@@ -481,6 +744,7 @@ export const app = new Elysia()
           slug: post.slug,
           title: post.title,
           userId: post.userId,
+          expiresAt: post.expiresAt,
           createdAt: post.createdAt,
           updatedAt: post.updatedAt,
         })
@@ -494,7 +758,11 @@ export const app = new Elysia()
   )
   .post(
     "/api/posts",
-    async ({ body, set, user }) => {
+    async ({ body, set, user, apiKeyScope }) => {
+      if (apiKeyScope !== "write") {
+        set.status = 403;
+        return { error: "API key does not have write scope" };
+      }
       if (!checkRateLimit(`post:${user.id}`, RATE_LIMIT_MAX_REQUESTS)) {
         set.status = 429;
         return { error: "Too many requests. Please wait a minute." };
@@ -510,6 +778,7 @@ export const app = new Elysia()
             : body.title?.trim()
               ? await resolveUniqueSlug(body.title)
               : null;
+      const expiresAt = ttlToExpiresAt(body.ttl) ?? null;
 
       const [created] = await db
         .insert(post)
@@ -519,6 +788,7 @@ export const app = new Elysia()
           title: body.title?.trim() || null,
           content: body.content,
           userId: user.id,
+          expiresAt,
           createdAt: nowDate,
           updatedAt: nowDate,
         })
@@ -533,12 +803,19 @@ export const app = new Elysia()
         content: t.String({ minLength: 1, maxLength: 100_000 }),
         title: t.Optional(t.String({ maxLength: 100 })),
         slug: t.Optional(t.String({ maxLength: 80 })),
+        ttl: t.Optional(
+          t.Union([t.Literal("24h"), t.Literal("7d"), t.Literal("never")]),
+        ),
       }),
     },
   )
   .patch(
     "/api/posts/:id",
-    async ({ params: { id }, body, user, set }) => {
+    async ({ params: { id }, body, user, apiKeyScope, set }) => {
+      if (apiKeyScope !== "write") {
+        set.status = 403;
+        return { error: "API key does not have write scope" };
+      }
       if (
         !checkRateLimit(`post-patch:${user.id}`, RATE_LIMIT_MAX_REQUESTS * 2)
       ) {
@@ -566,6 +843,7 @@ export const app = new Elysia()
             ? await resolveUniqueSlug(body.slug.trim(), existing.id)
             : null
           : undefined;
+      const nextExpiresAt = ttlToExpiresAt(body.ttl);
 
       const [updated] = await db
         .update(post)
@@ -575,6 +853,7 @@ export const app = new Elysia()
             ? { title: body.title.trim() || null }
             : {}),
           ...(nextSlug !== undefined ? { slug: nextSlug } : {}),
+          ...(nextExpiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
           updatedAt: new Date(),
         })
         .where(eq(post.id, existing.id))
@@ -589,12 +868,19 @@ export const app = new Elysia()
         content: t.Optional(t.String({ minLength: 1, maxLength: 100_000 })),
         title: t.Optional(t.String({ maxLength: 100 })),
         slug: t.Optional(t.String({ maxLength: 80 })),
+        ttl: t.Optional(
+          t.Union([t.Literal("24h"), t.Literal("7d"), t.Literal("never")]),
+        ),
       }),
     },
   )
   .delete(
     "/api/posts/:id",
-    async ({ params: { id }, user, set }) => {
+    async ({ params: { id }, user, apiKeyScope, set }) => {
+      if (apiKeyScope !== "write") {
+        set.status = 403;
+        return { error: "API key does not have write scope" };
+      }
       const [existing] = await db
         .select({ id: post.id, userId: post.userId })
         .from(post)

@@ -76,13 +76,18 @@ function saveConfig(cfg: Config) {
 }
 
 function createClient(cfg: Config) {
-  const cookieHeader = cfg.sessionToken
-    ? cfg.sessionToken.includes("=")
+  const apiKey = process.env.MD_TO_WEB_API_KEY?.trim();
+  const baseUrl = process.env.MD_TO_WEB_URL?.trim() || cfg.apiUrl;
+  const headers: Record<string, string> = {};
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  } else if (cfg.sessionToken) {
+    headers.Cookie = cfg.sessionToken.includes("=")
       ? cfg.sessionToken
-      : `better-auth.session_token=${cfg.sessionToken}`
-    : undefined;
-  return treaty<App>(cfg.apiUrl, {
-    headers: cookieHeader ? { Cookie: cookieHeader } : undefined,
+      : `better-auth.session_token=${cfg.sessionToken}`;
+  }
+  return treaty<App>(baseUrl, {
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
   });
 }
 
@@ -215,12 +220,20 @@ program
   .argument("<file>", "Path to the Markdown file")
   .option("-t, --title <title>", "Optional title (max 100 chars)")
   .option("-s, --slug <slug>", "Optional custom URL slug (max 80 chars)")
+  .option("--ttl <ttl>", "Optional expiration: 24h, 7d, or never")
   .option("--json", "Output JSON (non-interactive)")
   .action(async (file, opts) => {
     const cfg = loadConfig();
     if (!existsSync(file)) {
       if (opts.json) printJson({ error: `File not found: ${file}` });
       else p.log.error(`File not found: ${file}`);
+      process.exit(1);
+    }
+    const ttl = opts.ttl as "24h" | "7d" | "never" | undefined;
+    if (ttl !== undefined && !["24h", "7d", "never"].includes(ttl)) {
+      const msg = "Invalid --ttl value. Use 24h, 7d, or never.";
+      if (opts.json) printJson({ error: msg });
+      else p.log.error(msg);
       process.exit(1);
     }
 
@@ -242,6 +255,7 @@ program
       content,
       title: title?.trim() || undefined,
       ...(opts.slug !== undefined ? { slug: String(opts.slug) } : {}),
+      ...(ttl !== undefined ? { ttl } : {}),
     });
 
     if (error || !data || !("id" in data)) {

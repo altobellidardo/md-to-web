@@ -85,17 +85,40 @@ sqlite.exec(`
     "title" TEXT,
     "content" TEXT NOT NULL,
     "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+    "expiresAt" INTEGER,
     "createdAt" INTEGER NOT NULL,
     "updatedAt" INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS "api_key" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "userId" TEXT NOT NULL REFERENCES "user"("id") ON DELETE CASCADE,
+    "name" TEXT NOT NULL,
+    "keyPrefix" TEXT NOT NULL,
+    "keyHash" TEXT NOT NULL UNIQUE,
+    "scope" TEXT NOT NULL DEFAULT 'write',
+    "expiresAt" INTEGER,
+    "lastUsedAt" INTEGER,
+    "createdAt" INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS "post_view" (
+    "id" TEXT PRIMARY KEY NOT NULL,
+    "postId" TEXT NOT NULL REFERENCES "post"("id") ON DELETE CASCADE,
+    "day" TEXT NOT NULL,
+    "referrer" TEXT,
+    "createdAt" INTEGER NOT NULL
   );
 
   CREATE INDEX IF NOT EXISTS "idx_post_userId" ON "post"("userId");
   CREATE INDEX IF NOT EXISTS "idx_session_userId" ON "session"("userId");
   CREATE INDEX IF NOT EXISTS "idx_passkey_userId" ON "passkey"("userId");
   CREATE INDEX IF NOT EXISTS "idx_passkey_credentialID" ON "passkey"("credentialID");
+  CREATE INDEX IF NOT EXISTS "idx_api_key_userId" ON "api_key"("userId");
+  CREATE INDEX IF NOT EXISTS "idx_post_view_post_day" ON "post_view"("postId", "day");
 `);
 
-// Safe additive migration for existing SQLite databases created before slugs.
+// Safe additive migrations for existing SQLite databases.
 const postColumns = sqlite.query('PRAGMA table_info("post")').all() as Array<{
   name: string;
 }>;
@@ -104,6 +127,9 @@ if (!postColumns.some((c) => c.name === "slug")) {
   sqlite.exec(
     'CREATE UNIQUE INDEX IF NOT EXISTS "idx_post_slug" ON "post"("slug");',
   );
+}
+if (!postColumns.some((c) => c.name === "expiresAt")) {
+  sqlite.exec('ALTER TABLE "post" ADD COLUMN "expiresAt" INTEGER;');
 }
 
 export const db = drizzle(sqlite, { schema });

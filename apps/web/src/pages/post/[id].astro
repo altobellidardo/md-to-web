@@ -16,9 +16,17 @@ let post: {
 
 if (id) {
   try {
+    const referrer = Astro.request.headers.get("referer");
+    const userAgent = Astro.request.headers.get("user-agent");
     const res = await fetch(
-      `${getServerApiUrl()}/api/posts/${encodeURIComponent(id)}`,
-      { signal: AbortSignal.timeout(5000) },
+      `${getServerApiUrl()}/api/posts/${encodeURIComponent(id)}?track=1`,
+      {
+        headers: {
+          ...(referrer ? { "x-page-referrer": referrer } : {}),
+          ...(userAgent ? { "x-page-user-agent": userAgent } : {}),
+        },
+        signal: AbortSignal.timeout(5000),
+      },
     );
     if (res.ok) {
       post = await res.json();
