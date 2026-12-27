@@ -53,7 +53,7 @@ if command -v bun >/dev/null 2>&1; then
     console.log(`integrity_check=ok users=${users} passkeys=${passkeys} posts=${posts}`);
   ' "$TMP_DB"
 else
-  docker cp "$TMP_DB" "${CONTAINER_NAME}:${CONTAINER_TMP}"
+  docker exec -i "$CONTAINER_NAME" sh -c "cat > '${CONTAINER_TMP}'" < "$TMP_DB"
   docker exec "$CONTAINER_NAME" bun -e '
     import { Database } from "bun:sqlite";
     const db = new Database("/tmp/md-to-web-restore-check.db", { readonly: true });
