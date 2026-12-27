@@ -110,11 +110,11 @@ All commands (except `login`) support `--json`. Run `bun run cli -- --help` for 
 
 ## Roadmap
 
-- Web editor **Edit** button in `/dashboard` (API already supports `PATCH /api/posts/:id`)
-- Readable custom **slugs** (`/post/my-note`)
 - Revocable **API keys** in `/user` for CI/CD and scripts
-- Rate limiting on `/api/auth/passkey-signup-init` for open instances
-- Line-accurate AST scroll sync in Split mode
+- Stricter **CSP** (replace `'unsafe-inline'` in `script-src` with hashes/nonces)
+- **OpenTofu / Terraform** (`infra/`) to reproduce the Azure VM as code
+- Structured JSON logs in Elysia + **Trivy** image scanning in CI
+- Offsite SQLite backups to Cloudflare R2 + tested restore runbook
 
 ## License
 
