@@ -14,7 +14,7 @@ const releaseBase =
 
 <Layout
   title="CLI — md to web"
-  description="Install the standalone md-to-web CLI and publish Markdown straight from your terminal."
+  description="Install the lightweight md-to-web CLI bundle for Bun and publish Markdown straight from your terminal."
 >
   <div class="max-w-4xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-10">
     <NavBar client:load initialUser={user} allowSignup={status.allowSignup} />
@@ -24,7 +24,16 @@ const releaseBase =
           Publish from the terminal
         </h1>
         <p class="text-sm sm:text-base text-muted-foreground max-w-[60ch]">
-          Download a standalone binary — no repo clone, no Bun or Node required. Browse all builds on{" "}
+          One ~80 KB bundle for{" "}
+          <a
+            href="https://bun.sh"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary underline"
+          >
+            Bun
+          </a>{" "}
+          — no repo clone, no npm publish. Checksums and releases live on{" "}
           <a
             href="https://github.com/altobellidardo/md-to-web/releases/tag/cli-latest"
             target="_blank"
@@ -43,12 +52,13 @@ const releaseBase =
 
         <div class="space-y-2.5">
           <p class="text-xs font-medium text-muted-foreground">macOS / Linux</p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`curl -fsSL ${releaseBase}/md-to-web-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/') -o /usr/local/bin/md-to-web && chmod +x /usr/local/bin/md-to-web`}</code></pre>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`curl -fsSL ${releaseBase}/md-to-web.js -o /usr/local/bin/md-to-web && chmod +x /usr/local/bin/md-to-web`}</code></pre>
         </div>
 
         <div class="space-y-2.5">
           <p class="text-xs font-medium text-muted-foreground">Windows (PowerShell)</p>
-          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`irm ${releaseBase}/md-to-web-windows-x64.exe -OutFile md-to-web.exe`}</code></pre>
+          <pre class="overflow-x-auto rounded-lg border border-border bg-background p-4 font-mono text-xs sm:text-sm leading-relaxed text-foreground custom-scrollbar"><code>{`irm ${releaseBase}/md-to-web.js -OutFile md-to-web.js
+bun md-to-web.js --help`}</code></pre>
         </div>
       </section>
 

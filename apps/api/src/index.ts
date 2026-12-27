@@ -9,6 +9,17 @@ import {
   user as userTable,
 } from "./db/schema.ts";
 import { allowedOrigins, env } from "./env.ts";
+import {
+  logRequest,
+  normalizeRoutePath,
+  recordRequest,
+  renderPrometheusMetrics,
+} from "./observability.ts";
+import {
+  invalidateOgCache,
+  renderPostOgImage,
+  renderSiteOgImage,
+} from "./og.ts";
 import { isSignupAllowed } from "./signup-policy.ts";
 import { createPendingSignup, prunePendingSignups } from "./signup-store.ts";
 
@@ -17,6 +28,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 const SIGNUP_RATE_LIMIT_MAX = 5;
 const CLI_AUTH_INIT_RATE_LIMIT_MAX = 10;
+const OG_RATE_LIMIT_MAX = 60;
 const MAX_MAP_ENTRIES = 10_000;
 const CLI_AUTH_TTL_MS = 5 * 60_000;
 
@@ -123,7 +135,35 @@ function getClientIp(headers: Headers): string {
   return "local";
 }
 
+const requestMeta = new WeakMap<
+  Request,
+  { start: number; requestId: string }
+>();
+
 export const app = new Elysia()
+  .onRequest(({ request, set }) => {
+    const requestId =
+      request.headers.get("x-request-id")?.trim() || crypto.randomUUID();
+    requestMeta.set(request, { start: performance.now(), requestId });
+    set.headers["x-request-id"] = requestId;
+  })
+  .onAfterResponse(({ request, set }) => {
+    const meta = requestMeta.get(request);
+    if (!meta) return;
+    requestMeta.delete(request);
+    const durationMs = performance.now() - meta.start;
+    const status = typeof set.status === "number" ? set.status : 200;
+    const url = new URL(request.url);
+    const path = normalizeRoutePath(url.pathname);
+    recordRequest(status, durationMs);
+    logRequest({
+      requestId: meta.requestId,
+      method: request.method,
+      path,
+      status,
+      durationMs,
+    });
+  })
   .onError(({ code, error, set }) => {
     if (code === "VALIDATION") {
       set.status = 400;
@@ -167,6 +207,79 @@ export const app = new Elysia()
     },
   })
   .get("/api/health", () => ({ ok: true, version: VERSION }))
+  .get("/api/metrics", async () => {
+    const [row] = await db.select({ value: count() }).from(post);
+    return new Response(renderPrometheusMetrics(row?.value ?? 0), {
+      headers: {
+        "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
+    });
+  })
+  .get("/api/og/default.png", async ({ request: { headers }, set }) => {
+    const ip = getClientIp(headers);
+    if (!checkRateLimit(`og:${ip}`, OG_RATE_LIMIT_MAX)) {
+      set.status = 429;
+      return { error: "Too many requests" };
+    }
+    const { png, etag } = await renderSiteOgImage(
+      headers.get("host") ?? undefined,
+    );
+    if (headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag } });
+    }
+    return new Response(png, {
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control":
+          "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+        ETag: etag,
+      },
+    });
+  })
+  .get("/api/og/:id", async ({ params: { id }, request: { headers }, set }) => {
+    const ip = getClientIp(headers);
+    if (!checkRateLimit(`og:${ip}`, OG_RATE_LIMIT_MAX)) {
+      set.status = 429;
+      return { error: "Too many requests" };
+    }
+    const cleanId = id.endsWith(".png") ? id.slice(0, -4) : id;
+    const [found] = await db
+      .select({
+        id: post.id,
+        slug: post.slug,
+        title: post.title,
+        content: post.content,
+        authorName: userTable.name,
+        createdAt: post.createdAt,
+        updatedAt: post.updatedAt,
+      })
+      .from(post)
+      .leftJoin(userTable, eq(post.userId, userTable.id))
+      .where(or(eq(post.id, cleanId), eq(post.slug, cleanId)))
+      .limit(1);
+
+    if (!found) {
+      set.status = 404;
+      return { error: "Post not found" };
+    }
+
+    const { png, etag } = await renderPostOgImage(
+      found,
+      headers.get("host") ?? undefined,
+    );
+    if (headers.get("if-none-match") === etag) {
+      return new Response(null, { status: 304, headers: { ETag: etag } });
+    }
+    return new Response(png, {
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control":
+          "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+        ETag: etag,
+      },
+    });
+  })
   .post(
     "/api/auth/passkey-signup-init",
     async ({ body, request: { headers }, set }) => {
@@ -467,6 +580,7 @@ export const app = new Elysia()
         .where(eq(post.id, existing.id))
         .returning();
 
+      invalidateOgCache(existing.id);
       return updated;
     },
     {
@@ -497,6 +611,7 @@ export const app = new Elysia()
       }
 
       await db.delete(post).where(eq(post.id, existing.id));
+      invalidateOgCache(existing.id);
       return { success: true };
     },
     {

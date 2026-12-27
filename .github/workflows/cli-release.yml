@@ -1,4 +1,4 @@
-name: Build & Publish CLI Binaries
+name: Build & Publish CLI Bundle
 
 on:
   push:
@@ -30,16 +30,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run verify
 
-      - name: Cross-compile standalone binaries
+      - name: Bundle single-file CLI for Bun
         run: |
           mkdir -p dist-cli
-          bun build --compile --target=bun-linux-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-linux-x64
-          bun build --compile --target=bun-linux-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-linux-arm64
-          bun build --compile --target=bun-darwin-arm64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-darwin-arm64
-          bun build --compile --target=bun-darwin-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-darwin-x64
-          bun build --compile --target=bun-windows-x64 apps/cli/src/index.ts --outfile dist-cli/md-to-web-windows-x64.exe
-          ./dist-cli/md-to-web-linux-x64 --version
-          (cd dist-cli && sha256sum md-to-web-* > SHA256SUMS.txt)
+          bun build --target=bun --minify apps/cli/src/index.ts --outfile dist-cli/md-to-web.js
+          bun dist-cli/md-to-web.js --version
+          (cd dist-cli && sha256sum md-to-web.js > SHA256SUMS.txt)
           ls -lh dist-cli
 
       - name: Determine release tag

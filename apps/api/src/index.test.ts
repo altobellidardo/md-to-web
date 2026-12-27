@@ -430,4 +430,70 @@ describe("md-to-web API", () => {
     }
     expect(lastStatus).toBe(429);
   });
+
+  test("GET /api/og renders default and post PNG cards with ETag caching", async () => {
+    const defaultRes = await app.handle(
+      new Request("http://localhost:3001/api/og/default.png"),
+    );
+    expect(defaultRes.status).toBe(200);
+    expect(defaultRes.headers.get("content-type")).toBe("image/png");
+    const defaultEtag = defaultRes.headers.get("etag");
+    expect(defaultEtag).toBeTruthy();
+    const defaultBytes = new Uint8Array(await defaultRes.arrayBuffer());
+    expect(defaultBytes[0]).toBe(0x89);
+    expect(defaultBytes[1]).toBe(0x50);
+    expect(defaultBytes[2]).toBe(0x4e);
+    expect(defaultBytes[3]).toBe(0x47);
+
+    const notModifiedRes = await app.handle(
+      new Request("http://localhost:3001/api/og/default.png", {
+        headers: { "If-None-Match": defaultEtag! },
+      }),
+    );
+    expect(notModifiedRes.status).toBe(304);
+
+    const createRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          title: "Dynamic OpenGraph Cards with Satori",
+          content: "Fast PNG cards rendered on demand and cached on disk.",
+        }),
+      }),
+    );
+    const created = (await createRes.json()) as { slug: string };
+
+    const postOgRes = await app.handle(
+      new Request(`http://localhost:3001/api/og/${created.slug}.png`),
+    );
+    expect(postOgRes.status).toBe(200);
+    expect(postOgRes.headers.get("content-type")).toBe("image/png");
+    const postBytes = new Uint8Array(await postOgRes.arrayBuffer());
+    expect(postBytes[0]).toBe(0x89);
+    expect(postBytes[1]).toBe(0x50);
+    expect(postBytes[2]).toBe(0x4e);
+    expect(postBytes[3]).toBe(0x47);
+
+    const missingRes = await app.handle(
+      new Request("http://localhost:3001/api/og/does-not-exist.png"),
+    );
+    expect(missingRes.status).toBe(404);
+  });
+
+  test("GET /api/metrics returns Prometheus counters and sets X-Request-Id", async () => {
+    const res = await app.handle(
+      new Request("http://localhost:3001/api/metrics"),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/plain");
+    expect(res.headers.get("x-request-id")).toBeTruthy();
+    const body = await res.text();
+    expect(body).toContain("# TYPE http_requests_total counter");
+    expect(body).toContain("md_to_web_posts_total ");
+    expect(body).toContain("process_memory_rss_bytes ");
+  });
 });

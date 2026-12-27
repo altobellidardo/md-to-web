@@ -7,9 +7,11 @@ const { id } = Astro.params;
 
 let post: {
   id: string;
+  slug?: string | null;
   title: string | null;
   content: string;
   createdAt: string;
+  updatedAt?: string;
 } | null = null;
 
 if (id) {
@@ -28,6 +30,21 @@ if (id) {
 
 if (!post) {
   Astro.response.status = 404;
+} else {
+  const versionStamp = post.updatedAt ?? post.createdAt;
+  const etag = `W/"post-${post.id}-${new Date(versionStamp).getTime()}"`;
+  const cacheControl = "public, max-age=60, stale-while-revalidate=300";
+  Astro.response.headers.set("ETag", etag);
+  Astro.response.headers.set("Cache-Control", cacheControl);
+  if (Astro.request.headers.get("if-none-match") === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: etag,
+        "Cache-Control": cacheControl,
+      },
+    });
+  }
 }
 
 const excerpt = post
@@ -38,6 +55,10 @@ const excerpt = post
       .trim()
   : "Page not found.";
 const pageTitle = post?.title ? post.title : post ? `Post ${post.id}` : "Not found";
+const ogVersion = post?.updatedAt ? `?v=${new Date(post.updatedAt).getTime()}` : "";
+const ogImage = post
+  ? `/api/og/${encodeURIComponent(post.slug ?? post.id)}.png${ogVersion}`
+  : undefined;
 ---
 
 <Layout
@@ -45,6 +66,7 @@ const pageTitle = post?.title ? post.title : post ? `Post ${post.id}` : "Not fou
   description={excerpt}
   ogTitle={pageTitle}
   ogDescription={excerpt}
+  ogImage={ogImage}
 >
   <main id="main-content" class="min-h-screen px-5 sm:px-8 py-12 sm:py-20">
     {

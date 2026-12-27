@@ -110,11 +110,33 @@ All commands (except `login`) support `--json`. Run `bun run cli -- --help` for 
 
 ## Roadmap
 
-- Revocable **API keys** in `/user` for CI/CD and scripts
+### 1. Observability (SRE / Operations)
+
+- Structured JSON logs in `apps/api` (`request_id`, route, `status`, `duration_ms`)
+- **Uptime Kuma** on the VPS monitoring `altobelli.qzz.io` and `/api/health` with Telegram/Discord alerts
+- _(Optional)_ Prometheus-compatible `/metrics` endpoint (requests, 4xx/5xx, latency, posts created)
+
+### 2. Automated Testing & Restore Drill
+
+- Integration tests in GitHub Actions with temporary SQLite (`create → read by slug → edit → unauthenticated 401 → delete`)
+- `scripts/restore-test.sh` restoring a `VACUUM INTO` backup into a temp DB and running `PRAGMA integrity_check;`
+
+### 3. AI Engineering / Agentic Tooling
+
+- Revocable **API keys** in `/user` (SHA-256 hashed, optional expiration, minimal read/write scope)
+- Official portable **`SKILL.md`** for Claude Code, Codex, and Antigravity using the CLI `--json` output
+- _(Optional)_ Ephemeral **TTL links** (`24h / 7d / never`) with automatic cleanup
+
+### 4. HTTP Caching & Minimal Analytics
+
+- `ETag` + `Cache-Control` (`304 Not Modified`) on `/post/:slug`
+- Cookie-free visit tracking table (slug, date, referrer, indexed in SQLite) with a simple chart in `/dashboard`
+
+### Infra Backlog
+
 - Stricter **CSP** (replace `'unsafe-inline'` in `script-src` with hashes/nonces)
 - **OpenTofu / Terraform** (`infra/`) to reproduce the Azure VM as code
-- Structured JSON logs in Elysia + **Trivy** image scanning in CI
-- Offsite SQLite backups to Cloudflare R2 + tested restore runbook
+- **Trivy** image scanning in CI and offsite SQLite backups to Cloudflare R2
 
 ## License
 

@@ -15,8 +15,10 @@
   "dependencies": {
     "@better-auth/passkey": "^1.7.32",
     "@elysiajs/cors": "^1.4.3",
+    "@resvg/resvg-js": "^2.6.2",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.2",
-    "elysia": "^1.4.34"
+    "elysia": "^1.4.34",
+    "satori": "^0.67.1"
   }
 }
