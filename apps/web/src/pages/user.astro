@@ -1,26 +1,66 @@
 ---
-import { ApiKeysSection } from "@/components/ApiKeysSection";
+import { ApiKeysSection, type ApiKeyItem } from "@/components/ApiKeysSection";
 import { NavBar } from "@/components/NavBar";
-import { UserProfileForm } from "@/components/UserProfileForm";
+import {
+  UserProfileForm,
+  type PasskeyItem,
+} from "@/components/UserProfileForm";
 import Layout from "@/layouts/Layout.astro";
+import { getServerApiUrl } from "@/lib/api";
 import { getServerAllowSignup, getServerSession } from "@/lib/session";
 
+const cookie = Astro.request.headers.get("cookie");
 const [user, allowSignup] = await Promise.all([
-  getServerSession(Astro.request.headers.get("cookie")),
+  getServerSession(cookie),
   getServerAllowSignup(),
 ]);
 
 if (!user) {
   return Astro.redirect("/auth/login?next=/user");
 }
+
+let initialKeys: ApiKeyItem[] = [];
+let initialPasskeys: PasskeyItem[] = [];
+
+try {
+  const [keysRes, passkeysRes] = await Promise.all([
+    fetch(`${getServerApiUrl()}/api/api-keys`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      signal: AbortSignal.timeout(5000),
+    }),
+    fetch(`${getServerApiUrl()}/api/auth/passkey/list-user-passkeys`, {
+      headers: cookie ? { Cookie: cookie } : undefined,
+      signal: AbortSignal.timeout(5000),
+    }),
+  ]);
+  if (keysRes.ok) {
+    const data = await keysRes.json();
+    if (Array.isArray(data)) initialKeys = data;
+  }
+  if (passkeysRes.ok) {
+    const data = await passkeysRes.json();
+    if (Array.isArray(data)) initialPasskeys = data;
+  }
+} catch {
+  // Render gracefully if API is temporarily unreachable
+}
 ---
 
-<Layout title="Profile — md to web">
-  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16 flex flex-col gap-12">
+<Layout title="Account — md to web" noindex>
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-20 flex flex-col gap-10">
     <NavBar client:load initialUser={user} allowSignup={allowSignup} />
-    <main id="main-content">
-      <UserProfileForm client:load initialUser={user} />
-      <ApiKeysSection client:load />
+    <main id="main-content" class="max-w-2xl mx-auto w-full space-y-8 animate-enter">
+      <h1 class="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-foreground">
+        Account
+      </h1>
+      <div class="sheet rounded-xl p-6 sm:p-8 space-y-10">
+        <UserProfileForm
+          client:load
+          initialUser={user}
+          initialPasskeys={initialPasskeys}
+        />
+        <ApiKeysSection client:load initialKeys={initialKeys} />
+      </div>
     </main>
   </div>
 </Layout>

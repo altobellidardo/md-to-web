@@ -1,12 +1,12 @@
-import { Check, Copy, KeyRound, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 
-interface ApiKeyItem {
+export interface ApiKeyItem {
   id: string;
   name: string;
   keyPrefix: string;
@@ -16,9 +16,13 @@ interface ApiKeyItem {
   createdAt: string | Date;
 }
 
-export function ApiKeysSection() {
-  const [keys, setKeys] = useState<ApiKeyItem[]>([]);
-  const [loading, setLoading] = useState(true);
+export function ApiKeysSection({
+  initialKeys,
+}: {
+  initialKeys?: ApiKeyItem[];
+}) {
+  const [keys, setKeys] = useState<ApiKeyItem[]>(initialKeys ?? []);
+  const [loading, setLoading] = useState(initialKeys === undefined);
   const [name, setName] = useState("");
   const [scope, setScope] = useState<"write" | "read">("write");
   const [expiresIn, setExpiresIn] = useState<"never" | "30d" | "90d">("90d");
@@ -28,6 +32,7 @@ export function ApiKeysSection() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initialKeys !== undefined) return;
     let active = true;
     api.api["api-keys"]
       .get()
@@ -43,7 +48,7 @@ export function ApiKeysSection() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialKeys]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,133 +118,138 @@ export function ApiKeysSection() {
   };
 
   return (
-    <Card className="sheet max-w-2xl mx-auto mt-6 animate-enter-delayed">
-      <CardHeader>
-        <CardTitle className="font-serif text-2xl font-medium flex items-center gap-2">
-          <KeyRound className="size-5 text-primary" aria-hidden="true" />
+    <section
+      aria-labelledby="api-keys-heading"
+      className="space-y-5 border-t border-border pt-8"
+    >
+      <div className="space-y-1">
+        <h2
+          id="api-keys-heading"
+          className="font-serif text-2xl font-medium tracking-tight"
+        >
           API keys
-        </CardTitle>
+        </h2>
         <p className="text-sm text-muted-foreground">
-          Generate revocable tokens for scripts, CI/CD, and AI agents using{" "}
-          <code className="font-mono text-xs text-foreground">
-            Authorization: Bearer
-          </code>
-          .
+          Bearer tokens for CLI, CI/CD, and scripts.
         </p>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {newKey && (
-          <div className="rounded-lg border border-primary/40 bg-background p-4 space-y-2 animate-fade">
-            <p className="text-xs font-medium text-primary">
-              Copy this key now — it will not be shown again.
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 overflow-x-auto rounded bg-surface-raised px-3 py-2 font-mono text-xs text-foreground">
-                {newKey}
-              </code>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handleCopy}
-                className="h-9 px-3 shrink-0"
-              >
-                {copied ? (
-                  <Check className="size-4 mr-1" aria-hidden="true" />
-                ) : (
-                  <Copy className="size-4 mr-1" aria-hidden="true" />
-                )}
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
+      </div>
+
+      {newKey && (
+        <div className="rounded-lg border border-primary/40 bg-background p-4 space-y-2 animate-fade">
+          <p className="text-xs font-medium text-primary">
+            Copy this key now — it will not be shown again.
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 overflow-x-auto rounded bg-surface-raised px-3 py-2 font-mono text-xs text-foreground">
+              {newKey}
+            </code>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={handleCopy}
+              className="h-10 px-3 shrink-0"
+            >
+              {copied ? (
+                <Check className="size-4 mr-1" aria-hidden="true" />
+              ) : (
+                <Copy className="size-4 mr-1" aria-hidden="true" />
+              )}
+              {copied ? "Copied" : "Copy"}
+            </Button>
           </div>
-        )}
+        </div>
+      )}
 
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="api-key-name"
-                className="block text-xs font-medium text-muted-foreground"
-              >
-                Name
-              </label>
-              <Input
-                id="api-key-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Claude Code / CI"
-                maxLength={60}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="api-key-scope"
-                className="block text-xs font-medium text-muted-foreground"
-              >
-                Scope
-              </label>
-              <select
-                id="api-key-scope"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as "write" | "read")}
-                className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <option value="write">Read &amp; write</option>
-                <option value="read">Read only</option>
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="api-key-expiry"
-                className="block text-xs font-medium text-muted-foreground"
-              >
-                Expires
-              </label>
-              <select
-                id="api-key-expiry"
-                value={expiresIn}
-                onChange={(e) =>
-                  setExpiresIn(e.target.value as "never" | "30d" | "90d")
-                }
-                className="h-10 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <option value="30d">30 days</option>
-                <option value="90d">90 days</option>
-                <option value="never">Never</option>
-              </select>
-            </div>
+      <form onSubmit={handleCreate} className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="api-key-name"
+              className="block text-xs font-medium text-muted-foreground"
+            >
+              Name
+            </label>
+            <Input
+              id="api-key-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. CI / Agent"
+              maxLength={60}
+              className="h-10 bg-secondary"
+            />
           </div>
 
-          <Button type="submit" disabled={creating} className="h-10 px-4">
-            <Plus className="size-4 mr-1.5" aria-hidden="true" />
-            {creating ? "Creating..." : "Create API key"}
-          </Button>
-        </form>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="api-key-scope"
+              className="block text-xs font-medium text-muted-foreground"
+            >
+              Scope
+            </label>
+            <select
+              id="api-key-scope"
+              value={scope}
+              onChange={(e) => setScope(e.target.value as "write" | "read")}
+              className="h-10 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <option value="write">Read &amp; write</option>
+              <option value="read">Read only</option>
+            </select>
+          </div>
 
-        <div className="space-y-2 border-t border-border pt-4">
-          {loading ? (
-            <p className="text-xs text-muted-foreground">Loading keys...</p>
-          ) : keys.length === 0 ? (
-            <p className="text-xs text-muted-foreground">No API keys yet.</p>
-          ) : (
-            keys.map((k) => {
+          <div className="space-y-1.5">
+            <label
+              htmlFor="api-key-expiry"
+              className="block text-xs font-medium text-muted-foreground"
+            >
+              Expires
+            </label>
+            <select
+              id="api-key-expiry"
+              value={expiresIn}
+              onChange={(e) =>
+                setExpiresIn(e.target.value as "never" | "30d" | "90d")
+              }
+              className="h-10 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <option value="30d">30 days</option>
+              <option value="90d">90 days</option>
+              <option value="never">Never</option>
+            </select>
+          </div>
+        </div>
+
+        <Button type="submit" disabled={creating} className="h-10 px-4">
+          <Plus className="size-4 mr-1.5" aria-hidden="true" />
+          {creating ? "Creating..." : "Create API key"}
+        </Button>
+      </form>
+
+      <div className="space-y-2 pt-2">
+        {loading ? (
+          <Skeleton className="h-14 w-full" />
+        ) : keys.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No API keys yet.</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-background/40">
+            {keys.map((k) => {
               const isConfirming = confirmDeleteId === k.id;
               return (
-                <div
+                <li
                   key={k.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background px-3.5 py-2.5"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-medium text-foreground truncate">
                         {k.name}
                       </span>
-                      <span className="rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
-                        {k.scope}
-                      </span>
+                      {k.scope === "read" && (
+                        <span className="rounded bg-surface-raised border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
+                          Read-only
+                        </span>
+                      )}
                     </div>
                     <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
                       {k.keyPrefix}…
@@ -258,7 +268,7 @@ export function ApiKeysSection() {
                         variant="destructive"
                         size="sm"
                         onClick={() => handleRevoke(k.id)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 px-3 text-xs"
                       >
                         Revoke
                       </Button>
@@ -267,7 +277,7 @@ export function ApiKeysSection() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="h-8 px-2.5 text-xs"
+                        className="h-10 px-3 text-xs"
                       >
                         Cancel
                       </Button>
@@ -279,17 +289,17 @@ export function ApiKeysSection() {
                       size="icon"
                       aria-label={`Revoke ${k.name}`}
                       onClick={() => setConfirmDeleteId(k.id)}
-                      className="size-8 text-muted-foreground hover:text-destructive"
+                      className="size-10 text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
                     </Button>
                   )}
-                </div>
+                </li>
               );
-            })
-          )}
-        </div>
-      </CardContent>
-    </Card>
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }

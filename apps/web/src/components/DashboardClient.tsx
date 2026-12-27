@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, Eye, Pencil, Trash2 } from "lucide-react";
+import { Clock, Eye, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -65,13 +65,11 @@ export function DashboardClient({
   if (posts.length === 0) {
     return (
       <Card className="sheet p-10 text-center space-y-4 animate-enter">
-        <p className="text-muted-foreground">
-          You haven&apos;t published any pages yet.
-        </p>
+        <p className="text-muted-foreground">No published pages yet.</p>
         <div>
-          <a href="/">
-            <Button className="h-10 px-5">Write your first post</Button>
-          </a>
+          <Button asChild className="h-10 px-5">
+            <a href="/">Write your first post</a>
+          </Button>
         </div>
       </Card>
     );
@@ -82,14 +80,9 @@ export function DashboardClient({
       {initialAnalytics && (
         <Card className="sheet">
           <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-2 pb-3">
-            <div>
-              <CardTitle className="font-serif text-xl font-medium">
-                Views (last 14 days)
-              </CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Cookie-free, privacy-first counts. Bots ignored.
-              </p>
-            </div>
+            <CardTitle as="h2" className="font-serif text-xl font-medium">
+              Views (14 days)
+            </CardTitle>
             <p className="font-mono text-2xl font-medium text-foreground tabular-nums">
               {initialAnalytics.totalViews}
             </p>
@@ -141,26 +134,32 @@ export function DashboardClient({
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="sheet divide-y divide-border rounded-xl overflow-hidden">
         {posts.map((item) => {
           const displayTitle = item.title || "Untitled";
           const routeSegment = item.slug || item.id;
           const isConfirming = confirmingId === item.id;
           const viewCount = viewsByPost.get(item.id) ?? 0;
           return (
-            <Card key={item.id} className="sheet flex flex-col justify-between">
-              <CardHeader>
-                <CardTitle className="truncate font-serif text-xl font-medium">
+            <li
+              key={item.id}
+              className="group relative flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 sm:px-5 py-3.5 transition-colors hover:bg-secondary/60"
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <a
+                  href={`/post/${routeSegment}`}
+                  className="block font-serif text-lg font-medium text-foreground truncate focus-visible:outline-none focus-visible:underline after:absolute after:inset-0"
+                >
                   {displayTitle}
-                </CardTitle>
-                <p className="text-xs text-muted-foreground font-mono tabular-nums truncate">
-                  {new Date(item.createdAt).toLocaleDateString()} · /post/
-                  {routeSegment}
-                </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-mono text-muted-foreground tabular-nums">
+                </a>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-muted-foreground tabular-nums">
+                  <span className="truncate max-w-[240px] sm:max-w-xs">
+                    /post/{routeSegment}
+                  </span>
+                  <span>{new Date(item.createdAt).toLocaleDateString()}</span>
                   <span className="inline-flex items-center gap-1">
                     <Eye className="size-3" aria-hidden="true" />
-                    {viewCount} {viewCount === 1 ? "view" : "views"}
+                    {viewCount}
                   </span>
                   {item.expiresAt && (
                     <span className="inline-flex items-center gap-1 text-primary">
@@ -169,20 +168,19 @@ export function DashboardClient({
                     </span>
                   )}
                 </div>
-              </CardHeader>
-              <CardContent className="flex items-center justify-between gap-2 pt-0">
+              </div>
+
+              <div className="relative z-10 flex items-center gap-1.5 shrink-0">
                 {isConfirming ? (
-                  <div className="flex w-full items-center justify-between gap-2 animate-fade">
+                  <div className="flex items-center gap-1.5 animate-fade">
                     <Button
                       variant="destructive"
                       size="sm"
                       disabled={deletingId === item.id}
                       onClick={() => handleDelete(item.id)}
-                      className="h-10 px-3 flex-1"
+                      className="h-10 px-3"
                     >
-                      {deletingId === item.id
-                        ? "Deleting..."
-                        : "Confirm delete"}
+                      {deletingId === item.id ? "Deleting..." : "Confirm"}
                     </Button>
                     <Button
                       variant="ghost"
@@ -196,35 +194,23 @@ export function DashboardClient({
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-1.5">
-                      <a href={`/post/${routeSegment}`}>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="h-10 px-3"
-                        >
-                          <ExternalLink
-                            className="size-3.5 mr-1.5"
-                            aria-hidden="true"
-                          />
-                          Open
-                        </Button>
+                    <Button
+                      asChild
+                      variant="ghost"
+                      size="sm"
+                      className="h-10 px-3 text-muted-foreground hover:text-foreground"
+                    >
+                      <a
+                        href={`/edit/${item.id}`}
+                        aria-label={`Edit ${displayTitle}`}
+                      >
+                        <Pencil
+                          className="size-3.5 sm:mr-1.5"
+                          aria-hidden="true"
+                        />
+                        <span className="hidden sm:inline">Edit</span>
                       </a>
-                      <a href={`/edit/${item.id}`}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Edit ${displayTitle}`}
-                          className="h-10 px-3 text-muted-foreground hover:text-foreground"
-                        >
-                          <Pencil
-                            className="size-3.5 mr-1.5"
-                            aria-hidden="true"
-                          />
-                          Edit
-                        </Button>
-                      </a>
-                    </div>
+                    </Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -236,11 +222,11 @@ export function DashboardClient({
                     </Button>
                   </>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </div>
   );
 }

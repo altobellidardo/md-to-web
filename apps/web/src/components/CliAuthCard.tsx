@@ -1,4 +1,3 @@
-import { Terminal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -42,14 +41,11 @@ export function CliAuthCard({
   return (
     <Card className="sheet w-full max-w-md mx-auto text-center">
       <CardHeader className="items-center">
-        <div className="size-11 rounded-lg bg-secondary border border-border flex items-center justify-center mb-2">
-          <Terminal className="size-5 text-primary" aria-hidden="true" />
-        </div>
-        <CardTitle className="font-serif text-2xl font-medium">
+        <CardTitle as="h1" className="font-serif text-2xl font-medium">
           Authorize CLI
         </CardTitle>
         <CardDescription>
-          Link your terminal session to your md to web account.
+          Link your terminal session to your account.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -58,11 +54,13 @@ export function CliAuthCard({
         </div>
 
         {!isAuthenticated ? (
-          <a
-            href={`/auth/login?next=${encodeURIComponent(`/auth/cli?code=${code}`)}`}
-          >
-            <Button className="w-full h-11">Sign in first</Button>
-          </a>
+          <Button asChild className="w-full h-11">
+            <a
+              href={`/auth/login?next=${encodeURIComponent(`/auth/cli?code=${code}`)}`}
+            >
+              Sign in first
+            </a>
+          </Button>
         ) : status === "done" ? (
           <p className="text-sm text-primary font-medium">
             Authorized. You can return to your terminal and close this tab.

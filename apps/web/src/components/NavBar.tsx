@@ -11,17 +11,17 @@ interface SessionUser {
 }
 
 export function NavBar({
-  initialUser = null,
+  initialUser,
   allowSignup,
 }: {
   initialUser?: SessionUser | null;
   allowSignup?: boolean;
 }) {
-  const [user, setUser] = useState<SessionUser | null>(initialUser);
+  const [user, setUser] = useState<SessionUser | null>(initialUser ?? null);
   const [canSignup, setCanSignup] = useState(allowSignup ?? true);
 
   useEffect(() => {
-    if (initialUser === null) {
+    if (initialUser === undefined) {
       fetch(`${getPublicApiUrl()}/api/auth/get-session`, {
         credentials: "include",
       })
@@ -77,22 +77,19 @@ export function NavBar({
         </a>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <a href="/cli">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-10 px-3 text-muted-foreground hover:text-foreground"
-            >
-              CLI
-            </Button>
-          </a>
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="h-10 px-3 text-muted-foreground hover:text-foreground"
+          >
+            <a href="/cli">CLI</a>
+          </Button>
           {user ? (
             <>
-              <a href="/dashboard">
-                <Button variant="ghost" size="sm" className="h-10 px-3">
-                  Dashboard
-                </Button>
-              </a>
+              <Button asChild variant="ghost" size="sm" className="h-10 px-3">
+                <a href="/dashboard">Dashboard</a>
+              </Button>
               <a
                 href="/user"
                 aria-label={`Profile settings for ${user.name}`}
@@ -119,21 +116,23 @@ export function NavBar({
             </>
           ) : (
             <>
-              <a href="/auth/login">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-10 px-3 text-muted-foreground hover:text-foreground"
-                >
-                  Sign in
-                </Button>
-              </a>
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="h-10 px-3 text-muted-foreground hover:text-foreground"
+              >
+                <a href="/auth/login">Sign in</a>
+              </Button>
               {canSignup && (
-                <a href="/auth/register">
-                  <Button variant="outline" size="sm" className="h-10 px-3.5">
-                    Create account
-                  </Button>
-                </a>
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-10 px-3.5"
+                >
+                  <a href="/auth/register">Create account</a>
+                </Button>
               )}
             </>
           )}

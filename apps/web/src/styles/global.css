@@ -12,6 +12,7 @@
   --color-primary-foreground: var(--accent-fg);
   --color-secondary: var(--surface-raised);
   --color-secondary-foreground: var(--fg);
+  --color-surface-raised: var(--surface-raised);
   --color-muted: var(--surface-raised);
   --color-muted-foreground: var(--fg-muted);
   --color-accent: var(--surface-raised);
@@ -76,13 +77,35 @@
   a {
     text-underline-offset: 0.2em;
   }
+
+  :target,
+  :focus {
+    scroll-margin-top: 5rem;
+    scroll-margin-bottom: 3rem;
+  }
 }
 
 .sheet {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: 0 18px 48px -24px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 18px 48px -24px var(--bg);
   transition: border-color 220ms var(--ease-out-expo);
+}
+
+dialog.modal-dialog {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 1rem;
+  margin: auto;
+  max-width: 28rem;
+  width: calc(100% - 2rem);
+  overflow: visible;
+}
+
+dialog.modal-dialog::backdrop {
+  background-color: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: blur(4px);
 }
 
 .sheet:focus-within {
@@ -200,12 +223,16 @@
     animation: none !important;
   }
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 120ms !important;
-    scroll-behavior: auto !important;
+  .animate-enter,
+  .animate-enter-delayed {
+    animation: fade-in 160ms ease-out both;
+  }
+
+  .animate-pulse {
+    animation: none;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }

@@ -112,15 +112,14 @@ export function AuthForm({
     return (
       <Card className="sheet w-full max-w-md mx-auto animate-enter">
         <CardHeader className="space-y-1.5 text-center">
-          <div className="mx-auto mb-2 size-11 rounded-lg bg-secondary border border-border flex items-center justify-center">
-            <KeyRound className="size-5 text-primary" aria-hidden="true" />
-          </div>
-          <CardTitle className="font-serif text-3xl font-medium tracking-tight">
+          <CardTitle
+            as="h1"
+            className="font-serif text-3xl font-medium tracking-tight"
+          >
             Sign in
           </CardTitle>
           <CardDescription>
-            Use your device passkey — Touch ID, Face ID, Windows Hello, or your
-            password manager.
+            Use a passkey on this device or password manager.
           </CardDescription>
         </CardHeader>
         <CardFooter className="flex flex-col gap-4 border-t-0 bg-transparent pt-2">
@@ -149,11 +148,14 @@ export function AuthForm({
   return (
     <Card className="sheet w-full max-w-md mx-auto animate-enter">
       <CardHeader className="space-y-1.5">
-        <CardTitle className="font-serif text-3xl font-medium tracking-tight">
+        <CardTitle
+          as="h1"
+          className="font-serif text-3xl font-medium tracking-tight"
+        >
           Create account
         </CardTitle>
         <CardDescription>
-          No passwords to remember. Your passkey syncs across your devices.
+          Sign in with a passkey — no password needed.
         </CardDescription>
       </CardHeader>
       <form onSubmit={handlePasskeyRegister}>

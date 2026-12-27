@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useEditorAutosave } from "@/hooks/use-editor-autosave";
 import { api } from "@/lib/api";
@@ -34,6 +35,7 @@ interface EditingPost {
   slug: string | null;
   title: string | null;
   content: string;
+  expiresAt?: string | null;
 }
 
 interface HomeEditorProps {
@@ -75,7 +77,9 @@ export function HomeEditor({
   const isEditing = Boolean(editingPost);
   const [title, setTitle] = useState(editingPost?.title ?? "");
   const [slug, setSlug] = useState(editingPost?.slug ?? "");
-  const [ttl, setTtl] = useState<"never" | "24h" | "7d">("never");
+  const [ttl, setTtl] = useState<"keep" | "never" | "24h" | "7d">(
+    isEditing ? "keep" : "never",
+  );
   const [content, setContent] = useState(editingPost?.content ?? "");
   const [mode, setMode] = useState<"write" | "split" | "preview">("write");
   const [isZen, setIsZen] = useState(false);
@@ -89,9 +93,11 @@ export function HomeEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const syncLock = useRef<"editor" | "preview" | null>(null);
   const anchorsRef = useRef<Array<{ line: number; top: number }>>([]);
   const totalLinesRef = useRef(1);
+  const editorMetricsRef = useRef({ lineHeight: 23, padTop: 0 });
 
   const { clearDraft, saveStatus } = useEditorAutosave(
     content,
@@ -128,14 +134,20 @@ export function HomeEditor({
   }, []);
 
   useEffect(() => {
-    if (!isZen && !showPublishModal) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (showPublishModal) {
+      if (!dialog.open) dialog.showModal();
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [showPublishModal]);
+
+  useEffect(() => {
+    if (!isZen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (showPublishModal) {
-          setShowPublishModal(false);
-        } else if (isZen) {
-          toggleZen(false);
-        }
+      if (e.key === "Escape" && !showPublishModal) {
+        toggleZen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -155,7 +167,7 @@ export function HomeEditor({
     }
   }, [content, mode, isZen]);
 
-  // Keep line count and cached [data-line] offsets fresh without forcing reflows on every scroll tick.
+  // Keep line count, editor typography metrics, and cached [data-line] offsets fresh without forcing reflows on every scroll tick.
   useEffect(() => {
     totalLinesRef.current = Math.max(content.split("\n").length, 1);
     if (mode !== "split") {
@@ -163,9 +175,17 @@ export function HomeEditor({
       return;
     }
     const preview = previewScrollRef.current;
+    const editor = textareaRef.current;
     if (!preview) return;
     const measure = () => {
       anchorsRef.current = getLineAnchors(preview);
+      if (editor) {
+        const style = getComputedStyle(editor);
+        editorMetricsRef.current = {
+          lineHeight: Number.parseFloat(style.lineHeight) || 23,
+          padTop: Number.parseFloat(style.paddingTop) || 0,
+        };
+      }
     };
     const raf = requestAnimationFrame(measure);
     const ro = new ResizeObserver(measure);
@@ -187,9 +207,7 @@ export function HomeEditor({
     if (maxEditor <= 0 || maxPreview <= 0) return;
 
     const totalLines = totalLinesRef.current;
-    const style = getComputedStyle(editor);
-    const lineHeight = Number.parseFloat(style.lineHeight) || 23;
-    const padTop = Number.parseFloat(style.paddingTop) || 0;
+    const { lineHeight, padTop } = editorMetricsRef.current;
     const currentLine = Math.max(
       1,
       Math.min(totalLines, (editor.scrollTop - padTop) / lineHeight + 1),
@@ -229,9 +247,7 @@ export function HomeEditor({
     if (maxEditor <= 0 || maxPreview <= 0) return;
 
     const totalLines = totalLinesRef.current;
-    const style = getComputedStyle(editor);
-    const lineHeight = Number.parseFloat(style.lineHeight) || 23;
-    const padTop = Number.parseFloat(style.paddingTop) || 0;
+    const { lineHeight, padTop } = editorMetricsRef.current;
 
     const anchors = anchorsRef.current;
     let targetTop = (preview.scrollTop / maxPreview) * maxEditor;
@@ -295,7 +311,7 @@ export function HomeEditor({
             content,
             title: title.trim(),
             slug: slug.trim(),
-            ttl,
+            ...(ttl !== "keep" ? { ttl } : {}),
           });
         if (error || !data || !("id" in data)) {
           const val = (error as { value?: { error?: string } } | null)?.value;
@@ -312,7 +328,7 @@ export function HomeEditor({
         content,
         title: title.trim() || undefined,
         slug: slug.trim(),
-        ttl,
+        ttl: ttl === "keep" ? "never" : ttl,
       });
 
       if (error || !data || !("id" in data)) {
@@ -407,15 +423,13 @@ export function HomeEditor({
             </Button>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
-            <a href={`/post/${routeSegment}`}>
-              <Button className="h-10 px-5">Open page</Button>
-            </a>
+            <Button asChild className="h-10 px-5">
+              <a href={`/post/${routeSegment}`}>Open page</a>
+            </Button>
             {isEditing ? (
-              <a href="/dashboard">
-                <Button variant="outline" className="h-10 px-5">
-                  Back to dashboard
-                </Button>
-              </a>
+              <Button asChild variant="outline" className="h-10 px-5">
+                <a href="/dashboard">Back to dashboard</a>
+              </Button>
             ) : (
               <Button
                 variant="outline"
@@ -467,11 +481,29 @@ export function HomeEditor({
               role="tablist"
               aria-label="Editor view"
               className="inline-flex items-center rounded-md bg-background border border-border p-0.5"
+              onKeyDown={(e) => {
+                const order: Array<"write" | "split" | "preview"> = [
+                  "write",
+                  "split",
+                  "preview",
+                ];
+                const idx = order.indexOf(mode);
+                if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setMode(order[(idx + 1) % order.length]!);
+                } else if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setMode(order[(idx - 1 + order.length) % order.length]!);
+                }
+              }}
             >
               <button
                 type="button"
+                id="tab-write"
                 role="tab"
                 aria-selected={mode === "write"}
+                aria-controls="editor-tabpanel"
+                tabIndex={mode === "write" ? 0 : -1}
                 onClick={() => setMode("write")}
                 className={cn(
                   "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -485,8 +517,11 @@ export function HomeEditor({
               </button>
               <button
                 type="button"
+                id="tab-split"
                 role="tab"
                 aria-selected={mode === "split"}
+                aria-controls="editor-tabpanel"
+                tabIndex={mode === "split" ? 0 : -1}
                 onClick={() => setMode("split")}
                 className={cn(
                   "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -500,8 +535,11 @@ export function HomeEditor({
               </button>
               <button
                 type="button"
+                id="tab-preview"
                 role="tab"
                 aria-selected={mode === "preview"}
+                aria-controls="editor-tabpanel"
+                tabIndex={mode === "preview" ? 0 : -1}
                 onClick={() => setMode("preview")}
                 className={cn(
                   "inline-flex items-center gap-1.5 h-9 px-3 rounded-[5px] text-sm font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -566,43 +604,26 @@ export function HomeEditor({
         </div>
 
         {/* Editor / Split / Preview body */}
-        {mode === "write" ? (
-          <Textarea
-            ref={textareaRef}
-            id="post-content"
-            aria-label="Markdown content"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder={"# Hello world\n\nStart writing in Markdown..."}
-            className={cn(
-              "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0 animate-fade",
-              isZen
-                ? "flex-1 min-h-0 overflow-y-auto text-base leading-[1.75] px-6 sm:px-[max(2rem,calc((100%-78ch)/2))] py-8 sm:py-12"
-                : "min-h-[56vh] overflow-hidden",
-            )}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                openPublishDialog();
-              }
-            }}
-          />
-        ) : mode === "split" ? (
-          <div
-            className={cn(
-              "grid grid-cols-1 md:grid-cols-2 min-h-0 animate-fade",
-              isZen ? "flex-1 h-full" : "h-[62vh]",
-            )}
-          >
+        <div
+          id="editor-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`tab-${mode}`}
+          className="flex flex-col flex-1 min-h-0"
+        >
+          {mode === "write" ? (
             <Textarea
               ref={textareaRef}
               id="post-content"
               aria-label="Markdown content"
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              onScroll={handleEditorScroll}
               placeholder={"# Hello world\n\nStart writing in Markdown..."}
-              className="h-full min-h-0 font-mono text-sm leading-[1.65] resize-none rounded-none border-0 border-b md:border-b-0 md:border-r border-border bg-transparent p-5 sm:p-6 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0"
+              className={cn(
+                "font-mono text-sm leading-[1.65] resize-none rounded-none border-0 bg-transparent p-5 sm:p-8 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0 animate-fade",
+                isZen
+                  ? "flex-1 min-h-0 overflow-y-auto text-base leading-[1.75] px-6 sm:px-[max(2rem,calc((100%-78ch)/2))] py-8 sm:py-12"
+                  : "min-h-[56vh] overflow-hidden",
+              )}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                   e.preventDefault();
@@ -610,40 +631,68 @@ export function HomeEditor({
                 }
               }}
             />
+          ) : mode === "split" ? (
             <div
-              ref={previewScrollRef}
-              onScroll={handlePreviewScroll}
-              className="h-full min-h-0 p-5 sm:p-8 overflow-y-auto custom-scrollbar min-w-0"
+              className={cn(
+                "grid grid-cols-1 md:grid-cols-2 min-h-0 animate-fade",
+                isZen ? "flex-1 h-full" : "h-[62vh]",
+              )}
+            >
+              <Textarea
+                ref={textareaRef}
+                id="post-content"
+                aria-label="Markdown content"
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                onScroll={handleEditorScroll}
+                placeholder={"# Hello world\n\nStart writing in Markdown..."}
+                className="h-full min-h-0 font-mono text-sm leading-[1.65] resize-none rounded-none border-0 border-b md:border-b-0 md:border-r border-border bg-transparent p-5 sm:p-6 custom-scrollbar focus-visible:ring-0 focus-visible:ring-offset-0"
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    openPublishDialog();
+                  }
+                }}
+              />
+              <div
+                ref={previewScrollRef}
+                onScroll={handlePreviewScroll}
+                className="h-full min-h-0 p-5 sm:p-8 overflow-y-auto custom-scrollbar min-w-0"
+              >
+                <Suspense
+                  fallback={
+                    <div className="space-y-3 max-w-[70ch] mx-auto">
+                      <Skeleton className="h-7 w-2/5" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-5/6" />
+                    </div>
+                  }
+                >
+                  <MarkdownPreview title={title} content={content} />
+                </Suspense>
+              </div>
+            </div>
+          ) : (
+            <div
+              className={cn(
+                "p-6 sm:p-10 overflow-y-auto custom-scrollbar animate-fade",
+                isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
+              )}
             >
               <Suspense
                 fallback={
-                  <p className="text-sm text-muted-foreground">
-                    Rendering preview...
-                  </p>
+                  <div className="space-y-3 max-w-[70ch] mx-auto">
+                    <Skeleton className="h-7 w-2/5" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-5/6" />
+                  </div>
                 }
               >
                 <MarkdownPreview title={title} content={content} />
               </Suspense>
             </div>
-          </div>
-        ) : (
-          <div
-            className={cn(
-              "p-6 sm:p-10 overflow-y-auto custom-scrollbar animate-fade",
-              isZen ? "flex-1 min-h-0" : "min-h-[56vh]",
-            )}
-          >
-            <Suspense
-              fallback={
-                <p className="text-sm text-muted-foreground">
-                  Rendering preview...
-                </p>
-              }
-            >
-              <MarkdownPreview title={title} content={content} />
-            </Suspense>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Quiet status strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-2.5 border-t border-border text-xs text-muted-foreground tabular-nums">
@@ -674,29 +723,35 @@ export function HomeEditor({
         </div>
       </div>
 
-      {showPublishModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="publish-dialog-title"
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-fade"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isPublishing) {
-              setShowPublishModal(false);
-            }
-          }}
-        >
-          <Card className="sheet w-full max-w-md animate-enter">
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="publish-dialog-title"
+        className="modal-dialog"
+        onCancel={(e) => {
+          if (isPublishing) {
+            e.preventDefault();
+            return;
+          }
+          setShowPublishModal(false);
+        }}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !isPublishing) {
+            setShowPublishModal(false);
+          }
+        }}
+      >
+        {showPublishModal && (
+          <Card className="sheet w-full animate-enter">
             <CardHeader className="space-y-1.5">
               <CardTitle
+                as="h2"
                 id="publish-dialog-title"
                 className="font-serif text-2xl font-medium tracking-tight"
               >
                 {isEditing ? "Save changes" : "Publish page"}
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Choose an optional custom URL slug, or leave it blank to use a
-                short generated ID.
+                Leave slug blank to use a generated ID.
               </p>
             </CardHeader>
             <form
@@ -742,10 +797,17 @@ export function HomeEditor({
                     name="ttl"
                     value={ttl}
                     onChange={(e) =>
-                      setTtl(e.target.value as "never" | "24h" | "7d")
+                      setTtl(e.target.value as "keep" | "never" | "24h" | "7d")
                     }
                     className="h-11 rounded-md border border-border bg-secondary px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
+                    {isEditing && (
+                      <option value="keep">
+                        {editingPost?.expiresAt
+                          ? `Keep current (exp ${new Date(editingPost.expiresAt).toLocaleDateString()})`
+                          : "Keep current (never expires)"}
+                      </option>
+                    )}
                     <option value="never">Never expires</option>
                     <option value="24h">24 hours</option>
                     <option value="7d">7 days</option>
@@ -778,8 +840,8 @@ export function HomeEditor({
               </CardContent>
             </form>
           </Card>
-        </div>
-      )}
+        )}
+      </dialog>
     </section>
   );
 }
