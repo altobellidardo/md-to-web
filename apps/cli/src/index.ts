@@ -75,16 +75,27 @@ function saveConfig(cfg: Config) {
   writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 });
 }
 
+function getEffectiveWebUrl(cfg: Config): string {
+  const envUrl = process.env.MD_TO_WEB_URL?.trim();
+  return envUrl ? normalizeUrl(envUrl) : cfg.webUrl;
+}
+
 function createClient(cfg: Config) {
   const apiKey = process.env.MD_TO_WEB_API_KEY?.trim();
-  const baseUrl = process.env.MD_TO_WEB_URL?.trim() || cfg.apiUrl;
+  const baseUrl = process.env.MD_TO_WEB_URL?.trim()
+    ? normalizeUrl(process.env.MD_TO_WEB_URL)
+    : cfg.apiUrl;
   const headers: Record<string, string> = {};
   if (apiKey) {
     headers.Authorization = `Bearer ${apiKey}`;
   } else if (cfg.sessionToken) {
-    headers.Cookie = cfg.sessionToken.includes("=")
-      ? cfg.sessionToken
-      : `better-auth.session_token=${cfg.sessionToken}`;
+    if (cfg.sessionToken.startsWith("mdw_")) {
+      headers.Authorization = `Bearer ${cfg.sessionToken}`;
+    } else {
+      headers.Cookie = cfg.sessionToken.includes("=")
+        ? cfg.sessionToken
+        : `better-auth.session_token=${cfg.sessionToken}`;
+    }
   }
   return treaty<App>(baseUrl, {
     headers: Object.keys(headers).length > 0 ? headers : undefined,
@@ -265,7 +276,7 @@ program
       process.exit(1);
     }
 
-    const url = `${cfg.webUrl}/post/${data.slug ?? data.id}`;
+    const url = `${getEffectiveWebUrl(cfg)}/post/${data.slug ?? data.id}`;
     if (opts.json) {
       printJson({ id: data.id, slug: data.slug, title: data.title, url });
       return;
@@ -304,7 +315,7 @@ program
       else p.log.error(`Update failed: ${msg}`);
       process.exit(1);
     }
-    const url = `${cfg.webUrl}/post/${data.slug ?? data.id}`;
+    const url = `${getEffectiveWebUrl(cfg)}/post/${data.slug ?? data.id}`;
     if (opts.json) {
       printJson({ id: data.id, slug: data.slug, title: data.title, url });
       return;
@@ -330,7 +341,7 @@ program
       id: post.id,
       slug: post.slug,
       title: post.title ?? "Untitled",
-      url: `${cfg.webUrl}/post/${post.slug ?? post.id}`,
+      url: `${getEffectiveWebUrl(cfg)}/post/${post.slug ?? post.id}`,
       createdAt: post.createdAt,
     }));
     if (opts.json) {
@@ -399,7 +410,7 @@ program
       p.log.error("Failed to start login: missing device code");
       process.exit(1);
     }
-    const authUrl = `${cfg.webUrl}/auth/cli?code=${encodeURIComponent(code)}`;
+    const authUrl = `${getEffectiveWebUrl(cfg)}/auth/cli?code=${encodeURIComponent(code)}`;
     p.note(
       `${pc.dim("Code:")} ${pc.bold(code)}\n${pc.dim("URL: ")} ${authUrl}`,
       "Authorize CLI",
@@ -448,7 +459,7 @@ program
   .description("Clear saved CLI session token")
   .action(async () => {
     const cfg = loadConfig();
-    if (cfg.sessionToken) {
+    if (cfg.sessionToken && !cfg.sessionToken.startsWith("mdw_")) {
       try {
         const cookieHeader = cfg.sessionToken.includes("=")
           ? cfg.sessionToken

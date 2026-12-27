@@ -1,11 +1,5 @@
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import satori, { type Font } from "satori";
@@ -30,6 +24,7 @@ const DISK_CACHE_DIR =
     : join(dirname(resolve(env.databasePath)), "og-cache");
 
 const memoryCache = new Map<string, Uint8Array<ArrayBuffer>>();
+const inFlight = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
 let cachedFonts: Font[] | null = null;
 
 function getFonts(): Font[] {
@@ -98,15 +93,17 @@ function truncateText(text: string, maxLen: number): string {
   return `${(lastSpace > maxLen * 0.6 ? sliced.slice(0, lastSpace) : sliced).trim()}…`;
 }
 
-function ensureCacheDir(): string | null {
+async function ensureCacheDir(): Promise<string | null> {
   if (!DISK_CACHE_DIR) return null;
   if (!existsSync(DISK_CACHE_DIR)) {
-    mkdirSync(DISK_CACHE_DIR, { recursive: true });
+    await mkdir(DISK_CACHE_DIR, { recursive: true });
   }
   return DISK_CACHE_DIR;
 }
 
-function getCachedPng(key: string): Uint8Array<ArrayBuffer> | null {
+async function getCachedPng(
+  key: string,
+): Promise<Uint8Array<ArrayBuffer> | null> {
   const mem = memoryCache.get(key);
   if (mem) return mem;
 
@@ -114,18 +111,21 @@ function getCachedPng(key: string): Uint8Array<ArrayBuffer> | null {
   const filePath = join(DISK_CACHE_DIR, `${key}.png`);
   if (!existsSync(filePath)) return null;
   try {
-    return new Uint8Array(readFileSync(filePath));
+    return new Uint8Array(await readFile(filePath));
   } catch {
     return null;
   }
 }
 
-function setCachedPng(key: string, png: Uint8Array<ArrayBuffer>): void {
+async function setCachedPng(
+  key: string,
+  png: Uint8Array<ArrayBuffer>,
+): Promise<void> {
   if (DISK_CACHE_DIR) {
     try {
-      const dir = ensureCacheDir();
+      const dir = await ensureCacheDir();
       if (dir) {
-        writeFileSync(join(dir, `${key}.png`), png);
+        await writeFile(join(dir, `${key}.png`), png);
         return;
       }
     } catch (err) {
@@ -147,15 +147,17 @@ export function invalidateOgCache(postId: string): void {
     }
   }
   if (!DISK_CACHE_DIR || !existsSync(DISK_CACHE_DIR)) return;
-  try {
-    for (const entry of readdirSync(DISK_CACHE_DIR)) {
-      if (entry.startsWith(prefix) && entry.endsWith(".png")) {
-        unlinkSync(join(DISK_CACHE_DIR, entry));
-      }
-    }
-  } catch (err) {
-    console.error("Failed to invalidate OG cache:", err);
-  }
+  readdir(DISK_CACHE_DIR)
+    .then((entries) =>
+      Promise.all(
+        entries
+          .filter((entry) => entry.startsWith(prefix) && entry.endsWith(".png"))
+          .map((entry) => unlink(join(DISK_CACHE_DIR, entry)).catch(() => {})),
+      ),
+    )
+    .catch((err) => {
+      console.error("Failed to invalidate OG cache:", err);
+    });
 }
 
 function buildCardElement(options: {
@@ -421,71 +423,91 @@ async function renderCardToPng(
 
 export async function renderPostOgImage(
   post: OgPostInput,
-  requestHost?: string,
 ): Promise<{ png: Uint8Array<ArrayBuffer>; etag: string }> {
   const updatedMs = post.updatedAt.getTime();
   const safeId = post.id.replace(/[^a-zA-Z0-9_-]/g, "");
   const cacheKey = `${safeId}-${updatedMs}`;
   const etag = `"og-${cacheKey}"`;
 
-  const cached = getCachedPng(cacheKey);
+  const cached = await getCachedPng(cacheKey);
   if (cached) {
     return { png: cached, etag };
   }
 
-  const rawTitle =
-    post.title?.trim() || extractExcerpt(post.content, 60) || "Untitled note";
-  const title = truncateText(rawTitle, 95);
-  const excerpt = post.title?.trim() ? extractExcerpt(post.content, 130) : "";
-  const dateLabel = post.createdAt.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-  const host = requestHost || getSiteHost();
-  const pathLabel = `/post/${truncateText(post.slug ?? post.id, 32)}`;
+  let pending = inFlight.get(cacheKey);
+  if (!pending) {
+    const rawTitle =
+      post.title?.trim() || extractExcerpt(post.content, 60) || "Untitled note";
+    const title = truncateText(rawTitle, 95);
+    const excerpt = post.title?.trim() ? extractExcerpt(post.content, 130) : "";
+    const dateLabel = post.createdAt.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+    const host = getSiteHost();
+    const pathLabel = `/post/${truncateText(post.slug ?? post.id, 32)}`;
 
-  const png = await renderCardToPng(
-    buildCardElement({
-      title,
-      excerpt,
-      authorLabel: post.authorName ? truncateText(post.authorName, 32) : "",
-      dateLabel,
-      pathLabel,
-      host,
-    }),
-  );
+    pending = renderCardToPng(
+      buildCardElement({
+        title,
+        excerpt,
+        authorLabel: post.authorName ? truncateText(post.authorName, 32) : "",
+        dateLabel,
+        pathLabel,
+        host,
+      }),
+    )
+      .then(async (rendered) => {
+        invalidateOgCache(safeId);
+        await setCachedPng(cacheKey, rendered);
+        return rendered;
+      })
+      .finally(() => {
+        inFlight.delete(cacheKey);
+      });
+    inFlight.set(cacheKey, pending);
+  }
 
-  // Clean up previous cached versions for this post before saving the latest.
-  invalidateOgCache(safeId);
-  setCachedPng(cacheKey, png);
-
+  const png = await pending;
   return { png, etag };
 }
 
-export async function renderSiteOgImage(
-  requestHost?: string,
-): Promise<{ png: Uint8Array<ArrayBuffer>; etag: string }> {
+export async function renderSiteOgImage(): Promise<{
+  png: Uint8Array<ArrayBuffer>;
+  etag: string;
+}> {
   const cacheKey = "site-default-v1";
   const etag = `"og-${cacheKey}"`;
-  const cached = getCachedPng(cacheKey);
+  const cached = await getCachedPng(cacheKey);
   if (cached) {
     return { png: cached, etag };
   }
 
-  const host = requestHost || getSiteHost();
-  const png = await renderCardToPng(
-    buildCardElement({
-      title: "Instant Markdown Publishing",
-      excerpt:
-        "Publish Markdown files to clean, shareable web pages from your browser or CLI.",
-      authorLabel: "md to web",
-      dateLabel: "Self-hosted",
-      pathLabel: "/",
-      host,
-    }),
-  );
+  let pending = inFlight.get(cacheKey);
+  if (!pending) {
+    const host = getSiteHost();
+    pending = renderCardToPng(
+      buildCardElement({
+        title: "Instant Markdown Publishing",
+        excerpt:
+          "Publish Markdown files to clean, shareable web pages from your browser or CLI.",
+        authorLabel: "md to web",
+        dateLabel: "Self-hosted",
+        pathLabel: "/",
+        host,
+      }),
+    )
+      .then(async (rendered) => {
+        await setCachedPng(cacheKey, rendered);
+        return rendered;
+      })
+      .finally(() => {
+        inFlight.delete(cacheKey);
+      });
+    inFlight.set(cacheKey, pending);
+  }
 
-  setCachedPng(cacheKey, png);
+  const png = await pending;
   return { png, etag };
 }

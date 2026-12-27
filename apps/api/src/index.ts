@@ -1,5 +1,17 @@
 import { cors } from "@elysiajs/cors";
-import { and, count, desc, eq, gte, isNotNull, lte, or } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+} from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import {
   extractReferrerHost,
@@ -37,6 +49,8 @@ const RATE_LIMIT_MAX_REQUESTS = 10;
 const SIGNUP_RATE_LIMIT_MAX = 5;
 const CLI_AUTH_INIT_RATE_LIMIT_MAX = 10;
 const OG_RATE_LIMIT_MAX = 60;
+const VIEW_TRACK_RATE_LIMIT_MAX = 10;
+const POST_VIEW_RETENTION_DAYS = 30;
 const MAX_MAP_ENTRIES = 10_000;
 const CLI_AUTH_TTL_MS = 5 * 60_000;
 
@@ -62,6 +76,19 @@ function pruneExpiredPosts(now: number): void {
   }
 }
 
+function pruneOldViews(now: number): void {
+  try {
+    const cutoff = new Date(
+      now - POST_VIEW_RETENTION_DAYS * 24 * 60 * 60 * 1000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    db.delete(postView).where(lt(postView.day, cutoff)).run();
+  } catch (err) {
+    console.error("Failed to prune old post views:", err);
+  }
+}
+
 // Periodic cleanup to keep in-memory maps bounded on long-running VPS processes.
 function pruneStores() {
   const now = Date.now();
@@ -80,6 +107,7 @@ function pruneStores() {
   }
   prunePendingSignups(now);
   pruneExpiredPosts(now);
+  pruneOldViews(now);
 }
 
 function ttlToExpiresAt(ttl?: "24h" | "7d" | "never"): Date | null | undefined {
@@ -282,9 +310,7 @@ export const app = new Elysia()
       set.status = 429;
       return { error: "Too many requests" };
     }
-    const { png, etag } = await renderSiteOgImage(
-      headers.get("host") ?? undefined,
-    );
+    const { png, etag } = await renderSiteOgImage();
     if (headers.get("if-none-match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag } });
     }
@@ -325,10 +351,7 @@ export const app = new Elysia()
       return { error: "Post not found" };
     }
 
-    const { png, etag } = await renderPostOgImage(
-      found,
-      headers.get("host") ?? undefined,
-    );
+    const { png, etag } = await renderPostOgImage(found);
     if (headers.get("if-none-match") === etag) {
       return new Response(null, { status: 304, headers: { ETag: etag } });
     }
@@ -653,7 +676,7 @@ export const app = new Elysia()
   )
   .post(
     "/api/cli-auth/confirm",
-    ({ body: { code }, request: { headers }, set }) => {
+    async ({ body: { code }, user, set }) => {
       const entry = cliAuthMap.get(code);
       if (!entry) {
         set.status = 404;
@@ -664,15 +687,23 @@ export const app = new Elysia()
         set.status = 404;
         return { error: "Code expired" };
       }
-      const cookieHeader = headers.get("cookie") ?? "";
-      const match = cookieHeader.match(
-        /(?:__Secure-)?better-auth\.session_token=[^;\s]+/,
-      );
-      if (!match) {
-        set.status = 401;
-        return { error: "Missing signed session cookie" };
-      }
-      cliAuthMap.set(code, { ...entry, token: match[0] });
+      // Issue an independent revocable API key for the CLI so logging out the CLI
+      // does not terminate the browser session and devices can be revoked individually.
+      const { plaintext, prefix, hash } = generateApiKey();
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+      await db.insert(apiKeyTable).values({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        name: `CLI (${now.toISOString().slice(0, 10)})`,
+        keyPrefix: prefix,
+        keyHash: hash,
+        scope: "write",
+        expiresAt,
+        lastUsedAt: null,
+        createdAt: now,
+      });
+      cliAuthMap.set(code, { ...entry, token: plaintext });
       return { success: true };
     },
     {
@@ -709,6 +740,10 @@ export const app = new Elysia()
         query.track === "1" &&
         !isLikelyBot(
           headers.get("x-page-user-agent") ?? headers.get("user-agent"),
+        ) &&
+        checkRateLimit(
+          `view:${getClientIp(headers)}:${found.id}`,
+          VIEW_TRACK_RATE_LIMIT_MAX,
         )
       ) {
         const refHost = extractReferrerHost(
@@ -737,7 +772,8 @@ export const app = new Elysia()
   .get(
     "/api/posts",
     async ({ user }) => {
-      // Omit full content from list endpoint to keep dashboard & CLI fast and low-RAM.
+      // Omit full content and expired posts from list endpoint to keep dashboard & CLI fast and consistent.
+      const now = new Date();
       return db
         .select({
           id: post.id,
@@ -749,7 +785,12 @@ export const app = new Elysia()
           updatedAt: post.updatedAt,
         })
         .from(post)
-        .where(eq(post.userId, user.id))
+        .where(
+          and(
+            eq(post.userId, user.id),
+            or(isNull(post.expiresAt), gt(post.expiresAt, now)),
+          ),
+        )
         .orderBy(desc(post.createdAt));
     },
     {

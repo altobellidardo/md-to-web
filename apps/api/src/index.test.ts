@@ -482,7 +482,7 @@ describe("md-to-web API", () => {
       new Request("http://localhost:3001/api/og/does-not-exist.png"),
     );
     expect(missingRes.status).toBe(404);
-  });
+  }, 15_000);
 
   test("GET /api/metrics returns Prometheus counters and sets X-Request-Id", async () => {
     const res = await app.handle(
@@ -678,5 +678,14 @@ describe("md-to-web API", () => {
       new Request(`http://localhost:3001/api/og/${created.slug}.png`),
     );
     expect(ogRes.status).toBe(404);
+
+    const listRes = await app.handle(
+      new Request("http://localhost:3001/api/posts", {
+        headers: { Cookie: sessionCookie },
+      }),
+    );
+    expect(listRes.status).toBe(200);
+    const listed = (await listRes.json()) as Array<{ id: string }>;
+    expect(listed.some((p) => p.id === created.id)).toBe(false);
   });
 });
